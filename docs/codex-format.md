@@ -30,7 +30,7 @@ thread; a fork continues its parent's numbering.
 | `event_msg/thread_settings_applied` | `thread_settings.{model, reasoning_effort, service_tier}` | fast mode: `service_tier: priority` appears only here |
 | `event_msg/item_completed` | `item.type`: `UserMessage` (typed prompt, `local_image` parts), `AgentMessage` (`phase` commentary / final_answer), `FileChange` (`changes`: path → `add` with `content`, `update` with `unified_diff`, `delete`), `EnteredReviewMode`, `CommandExecution`, `McpToolCall`, `SubAgentActivity`, `CollabAgentToolCall`, `ContextCompaction`, … | prompts, final answers, files and lines changed, review turns |
 | `event_msg/patch_apply_end` | `call_id`, `turn_id`, `status`, `success`, `changes` (the same entries as `FileChange`: path → `add` with `content`, `update` with `unified_diff`, `delete`, `move_path`) | the older form of `FileChange` (0.137–0.142): files and lines changed. It counts when `status` is `completed` (or empty) and `success` is not `false`; a missing `success` is not a failure. Every path is an edit in the turn's work directories whatever the outcome. Credited to the turn named by `turn_id`, else the current one |
-| `event_msg/token_count` | `info.{last_token_usage, total_token_usage, model_context_window}` (null before the first call) and plan rate limits | not used when the thread has `token_usage_record`s (they carry the same numbers); otherwise each one whose running total changed is one call (see Tokens) |
+| `event_msg/token_count` | `info.{last_token_usage, total_token_usage, model_context_window}` (null before the first call) and plan rate limits | not used after the thread's first `token_usage_record` (the records carry the same numbers); a count before it, or any count when the thread has no record, is one call when its running total changed (see Tokens and Resume) |
 | `event_msg/user_message`, `agent_message` | `message`, `images`, `local_images`, `text_elements`; `message`, `phase` | the older form of `item_completed` `UserMessage` / `AgentMessage` (0.116, 0.137): prompts and `final_answer` texts |
 | `token_usage_record` | `response_id`, `turn_id`, `thread_id`, `usage`, `turn_token_usage`, `thread_token_usage` | **one billed API call** |
 | `response_item/custom_tool_call`, `function_call` | `name`, `call_id`, `arguments` | tool calls; `spawn_agent`, `followup_task`, `send_message`, `interrupt_agent` arguments |
@@ -124,7 +124,12 @@ API calls are in the review thread only.
   `thread_settings_applied`. In 0.137 each resume also writes another `session_meta` with the same
   `id` and `thread_source: user` (58 of the 62 `session_meta` records of the corpus's four threads
   are such repeats, which this reading takes as resumes; the threads have 16, 4, 39 and 3 records).
-The parser reads the first and skips the rest.
+  The parser reads the first and skips the rest. A thread resumed on a newer Codex holds both
+  usage forms: the 0.137 part reports its calls only in `token_count`, the later part in
+  `token_usage_record`, each followed by a `token_count` that repeats it. The `token_count`s
+  before the first record's line are billed, so the early part is not priced at $0; those after it
+  are ignored. The boundary is line order, not time: on 0.164+ files every `token_count` with a
+  changed total matches a record exactly and comes after it, by up to 21.9 s.
 
 ## Compactions
 

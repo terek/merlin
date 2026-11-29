@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	pathpkg "path"
+	"sort"
 	"strings"
 	"time"
 
@@ -356,8 +357,10 @@ type parser struct {
 	cwds     map[string]bool
 	// counts are the token_count events that carry usage: Codex before token_usage_record
 	// (0.116, 0.137) reports a call's tokens only there. finish uses them when the thread
-	// has no token_usage_record.
+	// has no token_usage_record, and, for a resumed thread, those before its first one.
 	counts []countRec
+	// countsBeforeRec is how many of counts precede the first token_usage_record line.
+	countsBeforeRec int
 	// review is set by EnteredReviewMode, which Codex writes between the turn that asked for
 	// a review and the turn that runs it.
 	review bool
@@ -500,6 +503,9 @@ func (p *parser) apply(env envelope) {
 		rec := usageRec{ResponseID: u.ResponseID, At: at, Turn: turn, Model: p.model, Effort: p.effort, Tier: p.tier, Usage: u.Usage}
 		if turn >= 0 && t.Turns[turn].Model != "" {
 			rec.Model, rec.Effort = t.Turns[turn].Model, t.Turns[turn].Effort
+		}
+		if len(t.Usage) == 0 {
+			p.countsBeforeRec = len(p.counts)
 		}
 		t.Usage = append(t.Usage, rec)
 	case "compacted":
@@ -976,19 +982,37 @@ func (p *parser) responseItem(raw json.RawMessage, at time.Time) {
 }
 
 func (p *parser) finish() {
-	if len(p.t.Usage) == 0 {
-		// No token_usage_record: take each call from the token_count that reports it. Codex
-		// repeats an event when nothing was billed in between, so one whose running total did
-		// not change is skipped. The id is made from the thread's, so a copy of the file bills
-		// once.
-		var prev int64 = -1
-		for _, c := range p.counts {
-			if c.Total == prev {
-				continue
-			}
-			prev = c.Total
-			p.t.Usage = append(p.t.Usage, usageRec{ResponseID: fmt.Sprintf("%s#token_count%d", p.t.Meta.ID, len(p.t.Usage)+1),
-				At: c.At, Turn: c.Turn, Model: c.Model, Effort: c.Effort, Tier: c.Tier, Usage: c.Last})
+	// A call is taken from the token_count that reports it when the thread has no
+	// token_usage_record, and, for the part of a resumed thread written before its first
+	// record (Codex 0.137 and older reported calls only there), from the counts above that
+	// record's line. Every count after the first record repeats a record and is ignored.
+	// Codex repeats an event when nothing was billed in between, so one whose running total
+	// did not change is skipped. The id is made from the thread's, so a copy of the file
+	// bills once.
+	counts := p.counts
+	if len(p.t.Usage) > 0 {
+		counts = counts[:p.countsBeforeRec]
+	}
+	var early []usageRec
+	var prev int64 = -1
+	for _, c := range counts {
+		if c.Total == prev {
+			continue
+		}
+		prev = c.Total
+		early = append(early, usageRec{ResponseID: fmt.Sprintf("%s#token_count%d", p.t.Meta.ID, len(early)+1),
+			At: c.At, Turn: c.Turn, Model: c.Model, Effort: c.Effort, Tier: c.Tier, Usage: c.Last})
+	}
+	if len(early) > 0 {
+		p.t.Usage = append(early, p.t.Usage...)
+		if len(early) < len(p.t.Usage) {
+			sort.SliceStable(p.t.Usage, func(i, j int) bool {
+				a, b := p.t.Usage[i], p.t.Usage[j]
+				if !a.At.Equal(b.At) {
+					return a.At.Before(b.At)
+				}
+				return a.ResponseID < b.ResponseID
+			})
 		}
 	}
 	if len(p.t.Unknown) == 0 {

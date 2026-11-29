@@ -121,3 +121,68 @@ func TestOldEventForms(t *testing.T) {
 		t.Errorf("messages = %+v", d.Messages)
 	}
 }
+
+// ---- resumed threads: token_count before the first token_usage_record --------------------
+
+// mixedPart1 writes a 0.137-style first part: two billed counts and one repeat.
+func mixedPart1(r *rollout) *rollout {
+	return r.meta("R", "R", "exec", map[string]any{"cli_version": "0.137.0"}).
+		start(1, "r1", "", "").ctx(1, "r1", "m", nil).
+		event(2, map[string]any{"type": "user_message", "message": "First.", "images": []any{}}).
+		event(3, tokenCount(100, 100)).
+		event(4, tokenCount(100, 100)). // repeated: nothing billed in between
+		event(5, tokenCount(60, 160)).
+		done(6, "r1")
+}
+
+func mixedPart2(r *rollout) *rollout {
+	return r.meta("R", "R", "vscode", map[string]any{"cli_version": "0.164.0"}).
+		event(100, map[string]any{"type": "thread_settings_applied", "thread_settings": map[string]any{"model": "m", "service_tier": "default"}}).
+		start(101, "r2", "", "user").ctx(101, "r2", "m", nil).
+		usage(102, "resp-a", "r2", 200, 0, 20).event(103, tokenCount(200, 360)).
+		usage(104, "resp-b", "r2", 300, 0, 30).event(105, tokenCount(300, 660)).
+		done(106, "r2")
+}
+
+func TestResumedThreadBillsCountsBeforeFirstRecord(t *testing.T) {
+	home := t.TempDir()
+	mixedPart2(mixedPart1(newRollout(t))).write(home, "rollout-2026-10-01T09-00-00-R.jsonl")
+	d := build(t, home, "R")
+	if len(d.Messages) != 4 {
+		t.Fatalf("messages = %d, want 4: %+v", len(d.Messages), d.Messages)
+	}
+	var in, cr, out int64
+	for _, m := range d.Messages {
+		in += m.Tokens.Input
+		cr += m.Tokens.CacheRead
+		out += m.Tokens.Output
+	}
+	// Counts: (100 in, 50 cached, 10 out) and (60, 30, 10); records: 200/20 and 300/30.
+	if in != 50+30+200+300 || cr != 80 || out != 10+10+20+30 {
+		t.Errorf("tokens in %d cacheRead %d out %d", in, cr, out)
+	}
+	if d.Messages[0].ID != "R#token_count1" || d.Messages[1].ID != "R#token_count2" || d.Messages[2].ID != "resp-a" || d.Messages[3].ID != "resp-b" {
+		t.Errorf("ids = %s %s %s %s", d.Messages[0].ID, d.Messages[1].ID, d.Messages[2].ID, d.Messages[3].ID)
+	}
+	if d.Messages[0].USD <= 0 || d.Messages[1].USD <= 0 {
+		t.Errorf("early calls cost %v, %v; want above 0", d.Messages[0].USD, d.Messages[1].USD)
+	}
+}
+
+func TestRecordsOnlyIgnoreRepeatingCounts(t *testing.T) {
+	home := t.TempDir()
+	mixedPart2(newRollout(t)).write(home, "rollout-2026-10-01T09-00-00-R.jsonl")
+	d := build(t, home, "R")
+	if len(d.Messages) != 2 || d.Messages[0].ID != "resp-a" || d.Messages[1].ID != "resp-b" {
+		t.Errorf("messages = %+v", d.Messages)
+	}
+}
+
+func TestCountsOnlyAreUnchanged(t *testing.T) {
+	home := t.TempDir()
+	mixedPart1(newRollout(t)).write(home, "rollout-2026-10-01T09-00-00-R.jsonl")
+	d := build(t, home, "R")
+	if len(d.Messages) != 2 || d.Messages[0].ID != "R#token_count1" || d.Messages[1].ID != "R#token_count2" {
+		t.Errorf("messages = %+v", d.Messages)
+	}
+}

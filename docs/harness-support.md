@@ -64,3 +64,48 @@ The same report per harness version is the "seen in N of M" evidence for a claim
    packages never import a harness package, so the wiring is there and nowhere else.
 3. `go test ./cmd/explorer` fails when a listed harness has no table or an unsound one.
 4. Run doctor on a corpus and settle contradictions before moving claims to `parsed`.
+
+## Compared with antiburn
+
+[antiburn](https://github.com/antiburn/antiburn) (MIT, read at commit 9cb18cb) parses Claude Code,
+Codex and Pi too. On 2026-11-29 its readers, tests and fixtures were compared with ours
+(merlin-1es.20). Each difference was checked in both codebases and counted on real history (4,197
+Claude transcripts, 69 Codex rollouts plus the public Codex corpus, 831 Pi sessions including the
+public corpus). Counts are of record shapes; no content was read.
+
+**Merlin was wrong** in one place: a Codex rollout that has `token_usage_record`s dropped the calls
+that only a `token_count` reports, the ones written before a resume onto Codex 0.164 or later
+(merlin-1es.21). No such file was found, but nothing in the format prevents one.
+
+**Different on purpose.** Where a case was found in real data, the count is given.
+
+| harness | antiburn | Merlin | in real data |
+|---|---|---|---|
+| Claude | a cache write without the `cache_creation` breakdown is priced as 1-hour | priced as 5-minute; no basis for a guess | 0 of 152,521 cache-writing lines lack the breakdown |
+| Claude | a streamed message keeps the per-field maximum of its lines | the last line (verified against cost-state, `transcript-format.md`) | the last line is the maximum in all 54,902 multi-line messages |
+| Claude | tokens with no model are billed at the session's dearest model | `<synthetic>` is skipped; a missing model is unpriced | 0 `<synthetic>` or model-less lines carry usage |
+| Claude | a sub-agent is paired by `toolUseId` in the sidecar; without one the link stays partial | `toolUseId`, then `agentId`, teammate name, first prompt (`transcript-format.md` §5) | |
+| Claude | fast mode needs a `-fast` price row, else the session is unpriced | fast prices only for `fastModels`, others at standard | 0 fast lines |
+| Codex | the same call in both usage forms is matched within 5 s | line order: `token_count` after the first record repeats it | 1,810 of 1,810 repeats come after their record, up to 21.9 s later |
+| Codex | no long-context rate found | a model with a long tier (the GPT-5.4 and later models above 272K input) is priced at it for the whole call | |
+| Pi | `usage.cost` is not read; everything is repriced | recorded, billed, repriced and unpriced kept apart (`pi-format.md`) | |
+| Pi | `cacheWrite1h` is not read; all writes at the 5-minute rate | the 1-hour part at the 1-hour rate | |
+| Pi | the entry timestamp places a call | `message.timestamp`, the call's start | differs by 1 s to 1 min on 98% of assistant messages; the entry is written after the reply |
+| Pi | also reads `PI_AGENT_DIR` | only `PI_CODING_AGENT_DIR` | Pi's source (`config.ts`) reads only `<APP>_CODING_AGENT_DIR` |
+
+**Gaps we accept**, none seen in the history checked:
+
+- Claude Desktop Cowork transcripts (`<app config>/Claude/local-agent-mode-sessions/**/.claude/projects`)
+  are not read. If they are, skip `audit*.jsonl`, which repeats usage. The directories exist on the
+  machine checked, with 0 transcripts in them.
+- Codex `service_tier` values other than `priority` (such as `flex`) are priced at standard;
+  `cache_write_input_tokens` is not priced. Seen: 0 tier records, 0 non-zero cache writes.
+- Codex `event_msg/context_compacted` is not read (it names no call; `codex-format.md`, Compactions).
+- Codex incident codes other than `usage_limit_exceeded` (`rate_limit_exceeded`, server errors), and
+  Claude API errors other than quota refusals, are not labelled.
+- Pi: forks that re-number inherited entries would count twice (untested: the one fork child found
+  has no parent file); no provider-aware price for proxy routes; effort from
+  `thinking_level_change` is not recorded (antiburn counts it only on a record with usage).
+- Oh My Pi (`~/.omp`), WSL and Windows paths are not discovered.
+- Cache-miss detection on ordinary turns (antiburn's "rehydration"). Merlin estimates the cold cache
+  only for compaction calls; elsewhere the recorded usage already carries the cost.
