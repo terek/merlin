@@ -4,6 +4,8 @@ What changed in each release of Merlin Explorer for the people using it, newest 
 
 ## Unreleased
 
+## 0.10.0 — 2026-12-01
+
 - Moments is marked beta: it is still taking shape.
 - A Codex session resumed after upgrading Codex to 0.164 or later now counts the cost of its calls from before the upgrade, which were shown as free.
 - Moments groups the practices you already have into Steering & context, Harness & automation and Frontier, each with how much of it you practise; a group you mostly practise starts closed, and still shows the rows that need attention.
