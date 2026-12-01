@@ -145,8 +145,11 @@ export interface TimelineLayout {
   /** The plot's left and right edges in px: the table's columns are left of it. */
   left: number
   right: number
-  /** The table's columns, in px from the left edge: the title starts at ROW_GLYPH_W. */
-  cols: { title: number; countRight: number; savesRight: number }
+  /**
+   * The table's columns, in px from the left edge: the title starts at ROW_GLYPH_W and ends at `title`; `marks` is the
+   * x of the row marks and of the group bar's left edge.
+   */
+  cols: { title: number; marks: number; countRight: number; savesRight: number }
   /** One row per seen moment. */
   rows: MomentView[]
 }
@@ -323,19 +326,18 @@ export const SECTION_CHEV_W = 14
 /** The title column never gets narrower or wider than this. */
 export const TITLE_MIN = 120
 export const TITLE_MAX = 300
-/** The width of the column after the title: a group header's fraction and bar (rows leave it empty). */
-export const GROUP_W = 96
+/** The width of the column after the title: the row marks, and a group header's fraction and bar. */
+export const GROUP_W = 108
 export const COUNT_W = 40
 /** The width of the SAVES column ("≈ $1,200 / mo" in the row text size). */
 export const SAVES_W = 92
 
-/** Where a row's label starts, from the left edge. */
-/** The width of the Depth column, which holds the mark centred under its header. */
-export const DEPTH_W = 48
-/** The Depth column's right edge, and the clear space between it and the title. */
-export const DEPTH_RIGHT = PAD_X + DEPTH_W
-export const DEPTH_GAP = 8
-export const ROW_GLYPH_W = DEPTH_RIGHT + DEPTH_GAP
+/** Where a row's title starts, from the left edge: one chevron slot in, under the section labels' text. */
+export const ROW_GLYPH_W = PAD_X + SECTION_CHEV_W
+/** The group bar's width. */
+export const GROUP_BAR_W = 40
+/** Where the marks column starts, after the title column's end: room for the group's fraction before it. */
+const GROUP_MARKS_X = 48
 
 /** `text` cut with an ellipsis so that it is at most `max` wide by `measure`. */
 export function fitText(text: string, max: number, measure: (t: string) => number): string {
@@ -365,8 +367,7 @@ export function layoutRows(
   const rows = seenMoments(moments)
   let widest = 0
   for (const m of [...rows, ...extra]) widest = Math.max(widest, measure(m.title, 400, ROW_LABEL_SIZE) + tagWidth(m))
-  for (const p of GROUP_ORDER)
-    widest = Math.max(widest, measure(GROUP_NAMES[p].toUpperCase(), 500, 12) * 1.15 + SECTION_CHEV_W)
+  for (const p of GROUP_ORDER) widest = Math.max(widest, measure(GROUP_NAMES[p].toUpperCase(), 500, 12) * 1.15)
   const title = Math.min(TITLE_MAX, Math.max(TITLE_MIN, Math.ceil(widest + 8)))
   const titleEnd = ROW_GLYPH_W + title
   const countRight = titleEnd + GROUP_W + COUNT_W
@@ -377,7 +378,7 @@ export function layoutRows(
     width,
     left: savesRight + 12,
     right: width,
-    cols: { title: titleEnd, countRight, savesRight },
+    cols: { title: titleEnd, marks: titleEnd + GROUP_MARKS_X, countRight, savesRight },
     rows,
   }
 }

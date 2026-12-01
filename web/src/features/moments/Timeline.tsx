@@ -17,23 +17,22 @@ import {
   type Bucket,
   bucketTicks,
   clickSort,
-  DEPTH_RIGHT,
   daysPerBucket,
   depthOf,
   dollars,
   fitText,
+  GROUP_BAR_W,
   GROUP_ORDER,
-  GROUP_W,
   groupMoments,
   isWatching,
   layoutRows,
   type MomentGroup,
   monthTicks,
+  PAD_X,
   placeSuggestions,
   ROW_GLYPH_W,
   ROW_LABEL_SIZE,
   ROWS_PITCH,
-  SECTION_CHEV_W,
   SECTION_H,
   SECTION_H_FIRST,
   type Sort,
@@ -531,7 +530,7 @@ function Chart({
     )
   }
   const mark = (kind: GlyphKind) => (
-    <svg x={DEPTH_RIGHT - ARROW_SLOT / 2 - 5} y={ROWS_PITCH / 2 - 5} width={10} height={10} viewBox="0 0 12 12">
+    <svg x={l.cols.marks} y={ROWS_PITCH / 2 - 5} width={10} height={10} viewBox="0 0 12 12">
       <title>{kindWord(kind)}</title>
       <DepthShapes depth={kind} />
     </svg>
@@ -574,11 +573,11 @@ function Chart({
           })}
         </svg>
         <div className="absolute flex text-sec" style={{ left: 0, top: areaBottom - 20, height: 20 }}>
-          <span className="absolute -translate-x-full" style={{ left: DEPTH_RIGHT }}>
-            <SortButton label="Depth" k="depth" sort={sort} onSort={onSort} />
-          </span>
           <span className="absolute" style={{ left: ROW_GLYPH_W }}>
             <SortButton label="Practice" k="moment" sort={sort} onSort={onSort} />
+          </span>
+          <span className="absolute" style={{ left: l.cols.marks }}>
+            <SortButton label="Depth" k="depth" sort={sort} onSort={onSort} />
           </span>
           <span className="absolute -translate-x-full" style={{ left: l.cols.countRight }}>
             <SortButton label="Count" k="count" sort={sort} onSort={onSort} arrowFirst />
@@ -636,7 +635,7 @@ function Chart({
         {suggested.length > 0 && (
           <div
             className="flex items-end border-line border-b pb-1.5 text-faint text-meta uppercase tracking-wide"
-            style={{ height: SECTION_H, paddingLeft: ROW_GLYPH_W + SECTION_CHEV_W }}
+            style={{ height: SECTION_H, paddingLeft: ROW_GLYPH_W }}
           >
             To try
           </div>
@@ -691,9 +690,9 @@ function GroupHeader({
   const cy = H - 12
   const ticks = bucketTicks({ days: g.days }, l, start)
   const seen = g.seen.length
-  const BAR_W = 40
-  const chevX = ROW_GLYPH_W + 4
-  const barX = l.cols.title + GROUP_W - BAR_W - 8
+  const BAR_W = GROUP_BAR_W
+  const chevX = PAD_X + 4
+  const barX = l.cols.marks
   const share = (n: number) => (g.total > 0 ? (n / g.total) * BAR_W : 0)
   return (
     <div {...rowProps}>
@@ -716,7 +715,7 @@ function GroupHeader({
           style={{ stroke: 'var(--muted)' }}
         />
         <text
-          x={ROW_GLYPH_W + SECTION_CHEV_W}
+          x={ROW_GLYPH_W}
           y={cy + 4}
           className="text-meta uppercase tracking-wide"
           fontWeight={500}

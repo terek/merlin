@@ -14,6 +14,8 @@ import {
   fixChoices,
   fixWording,
   formatSort,
+  GROUP_BAR_W,
+  GROUP_W,
   groupDefaultOpen,
   groupMoments,
   isActionable,
@@ -21,11 +23,13 @@ import {
   layoutRows,
   MAX_DAYS,
   monthTicks,
+  PAD_X,
   parseGroupChoices,
   parseSort,
   placeSuggestions,
   plotStart,
   ROW_GLYPH_W,
+  SECTION_CHEV_W,
   saves,
   savesCell,
   savingTag,
@@ -288,6 +292,15 @@ describe('technique marks', () => {
     const ms = [moment('a', 1)]
     const title = (w: number) => layoutRows(ms, SINCE, NOW, 900, rowWidth(150), () => w).cols.title - ROW_GLYPH_W
     expect(title(60)).toBe(title(0) + 60)
+  })
+
+  test('the titles start one chevron slot in, and the marks and the group bar share one x after the title', () => {
+    expect(ROW_GLYPH_W).toBe(PAD_X + SECTION_CHEV_W)
+    const l = layoutRows([moment('a', 1)], SINCE, NOW, 900, rowWidth(150))
+    expect(l.cols.title).toBeGreaterThan(ROW_GLYPH_W)
+    expect(l.cols.marks).toBeGreaterThan(l.cols.title)
+    expect(l.cols.marks + GROUP_BAR_W).toBeLessThan(l.cols.title + GROUP_W)
+    expect(l.cols.countRight).toBeGreaterThan(l.cols.marks + GROUP_BAR_W)
   })
 })
 
