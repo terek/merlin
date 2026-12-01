@@ -22,6 +22,7 @@ import {
   depthOf,
   dollars,
   fitText,
+  GROUP_ORDER,
   GROUP_W,
   groupMoments,
   isWatching,
@@ -32,6 +33,9 @@ import {
   ROW_GLYPH_W,
   ROW_LABEL_SIZE,
   ROWS_PITCH,
+  SECTION_CHEV_W,
+  SECTION_H,
+  SECTION_H_FIRST,
   type Sort,
   type SortKey,
   STRIP_PX,
@@ -492,10 +496,9 @@ function Chart({
           <text
             x={l.cols.countRight}
             y={ROWS_PITCH / 2 + 4}
-            fontSize={12}
             textAnchor="end"
-            className="tabular-nums"
-            style={{ fill: 'var(--muted)' }}
+            className="text-meta tabular-nums"
+            style={{ fill: 'var(--faint)' }}
           >
             {m.hits}
           </text>
@@ -601,7 +604,14 @@ function Chart({
         </svg>
         {groups.map((g) => (
           <div key={g.persona}>
-            <GroupHeader g={g} l={l} start={start} hover={hover === `group:${g.persona}`} rowProps={groupProps(g)} />
+            <GroupHeader
+              first={g.persona === GROUP_ORDER[0]}
+              g={g}
+              l={l}
+              start={start}
+              hover={hover === `group:${g.persona}`}
+              rowProps={groupProps(g)}
+            />
             {g.rows.map((m) => {
               const on = pin === m.id
               const raised = !on && hover === m.id
@@ -625,8 +635,8 @@ function Chart({
         ))}
         {suggested.length > 0 && (
           <div
-            className="flex items-end pb-0.5 text-faint text-meta uppercase tracking-wide"
-            style={{ height: ROWS_PITCH + 4, paddingLeft: ROW_GLYPH_W }}
+            className="flex items-end border-line border-b pb-1.5 text-faint text-meta uppercase tracking-wide"
+            style={{ height: SECTION_H, paddingLeft: ROW_GLYPH_W + SECTION_CHEV_W }}
           >
             To try
           </div>
@@ -663,51 +673,58 @@ function Chart({
 
 /** A group's header row: chevron, name, how much of it is practised (fraction and bar), the sums and a quiet track. */
 function GroupHeader({
+  first,
   g,
   l,
   start,
   hover,
   rowProps,
 }: {
+  first: boolean
   g: MomentGroup
   l: TimelineLayout
   start: string
   hover: boolean
   rowProps: React.HTMLAttributes<HTMLElement>
 }) {
-  const cy = ROWS_PITCH / 2
+  const H = first ? SECTION_H_FIRST : SECTION_H
+  const cy = H - 12
   const ticks = bucketTicks({ days: g.days }, l, start)
   const seen = g.seen.length
   const BAR_W = 40
-  const chevX = DEPTH_RIGHT - ARROW_SLOT / 2
+  const chevX = ROW_GLYPH_W + 4
   const barX = l.cols.title + GROUP_W - BAR_W - 8
   const share = (n: number) => (g.total > 0 ? (n / g.total) * BAR_W : 0)
   return (
     <div {...rowProps}>
-      <svg width={l.width} height={ROWS_PITCH} className="block">
+      <svg width={l.width} height={H} className="block">
         <title>{`${g.name}: ${seen} of ${g.total} practised`}</title>
         <rect
           x={0}
           y={0}
           width={l.width}
-          height={ROWS_PITCH}
+          height={H - 1}
           rx={4}
           style={{ fill: hover ? 'var(--surface-2)' : 'transparent' }}
         />
         <path
-          d={
-            g.open ? `M${chevX - 3.5},${cy - 1.5} l3.5,3.5 l3.5,-3.5` : `M${chevX - 1.5},${cy - 3.5} l3.5,3.5 l-3.5,3.5`
-          }
+          d={g.open ? `M${chevX - 2.5},${cy - 1} l2.5,2.5 l2.5,-2.5` : `M${chevX - 1},${cy - 2.5} l2.5,2.5 l-2.5,2.5`}
           fill="none"
-          strokeWidth={1.5}
+          strokeWidth={1.25}
           strokeLinecap="round"
           strokeLinejoin="round"
           style={{ stroke: 'var(--muted)' }}
         />
-        <text x={ROW_GLYPH_W} y={cy + 4} fontSize={ROW_LABEL_SIZE} fontWeight={500} style={{ fill: 'var(--text)' }}>
+        <text
+          x={ROW_GLYPH_W + SECTION_CHEV_W}
+          y={cy + 4}
+          className="text-meta uppercase tracking-wide"
+          fontWeight={500}
+          style={{ fill: 'var(--muted)' }}
+        >
           {g.name}
         </text>
-        <text x={l.cols.title} y={cy + 4} fontSize={12} className="tabular-nums" style={{ fill: 'var(--muted)' }}>
+        <text x={l.cols.title} y={cy + 4} className="text-meta tabular-nums" style={{ fill: 'var(--faint)' }}>
           {seen} / {g.total}
         </text>
         <rect x={barX} y={cy - 2} width={BAR_W} height={4} rx={2} style={{ fill: 'var(--line)' }} />
@@ -728,10 +745,9 @@ function GroupHeader({
           <text
             x={l.cols.countRight}
             y={cy + 4}
-            fontSize={12}
             textAnchor="end"
-            className="tabular-nums"
-            style={{ fill: 'var(--muted)' }}
+            className="text-meta tabular-nums"
+            style={{ fill: 'var(--faint)' }}
           >
             {g.hits}
           </text>
@@ -740,9 +756,8 @@ function GroupHeader({
           <text
             x={l.cols.savesRight}
             y={cy + 4}
-            fontSize={12}
             textAnchor="end"
-            className="tabular-nums"
+            className="text-meta tabular-nums"
             style={{ fill: 'var(--ok)' }}
           >
             {`≈ ${dollars(g.savedUSD)} / mo`}
@@ -758,6 +773,7 @@ function GroupHeader({
             style={{ fill: 'var(--muted)', opacity: 0.08 + t.h * 0.2 }}
           />
         ))}
+        <line x1={0} x2={l.width} y1={H - 0.5} y2={H - 0.5} style={{ stroke: 'var(--line)' }} />
       </svg>
     </div>
   )

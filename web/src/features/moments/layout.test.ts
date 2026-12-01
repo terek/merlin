@@ -60,6 +60,9 @@ function moment(id: string, daysIn: number, status: MomentView['status'] = 'habi
 /** A layout without a label column, to test the arithmetic of the plot by itself. */
 const plain = (w: number) => ({ ...layoutRows([], SINCE, NOW, w), left: 0 })
 
+/** A measure that gives row titles (the row size) `w` and any other text a small width. */
+const rowWidth = (w: number) => (_t: string, _wt?: number, size?: number) => (size === 13 ? w : 10)
+
 describe('layoutRows', () => {
   test('x runs from the left pad to the right pad', () => {
     const l = plain(800)
@@ -86,7 +89,7 @@ describe('layoutRows', () => {
     const title = (l: ReturnType<typeof layoutRows>) => l.cols.title - ROW_GLYPH_W
     expect(title(layoutRows(ms, SINCE, NOW, 900, () => 10))).toBe(TITLE_MIN)
     expect(title(layoutRows(ms, SINCE, NOW, 900, () => 1000))).toBe(TITLE_MAX)
-    const l = layoutRows(ms, SINCE, NOW, 900, () => 150)
+    const l = layoutRows(ms, SINCE, NOW, 900, rowWidth(150))
     expect(title(l)).toBe(158)
     expect(l.left).toBeGreaterThan(l.cols.countRight)
     expect(l.right).toBe(900)
@@ -283,15 +286,7 @@ describe('technique marks', () => {
 
   test('the tags widen the title column', () => {
     const ms = [moment('a', 1)]
-    const title = (w: number) =>
-      layoutRows(
-        ms,
-        SINCE,
-        NOW,
-        900,
-        () => 150,
-        () => w,
-      ).cols.title - ROW_GLYPH_W
+    const title = (w: number) => layoutRows(ms, SINCE, NOW, 900, rowWidth(150), () => w).cols.title - ROW_GLYPH_W
     expect(title(60)).toBe(title(0) + 60)
   })
 })

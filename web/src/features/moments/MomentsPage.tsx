@@ -24,7 +24,12 @@ export function MomentsPage() {
   return (
     <div className="h-full w-full overflow-y-auto bg-surface [scrollbar-gutter:stable]">
       <header className="border-line border-b px-4 py-3">
-        <h1 className="text-page font-semibold">Moments</h1>
+        <h1 className="text-page font-semibold">
+          Moments
+          <span className="ml-2 rounded border border-line px-1.5 align-baseline font-normal text-meta text-muted">
+            beta
+          </span>
+        </h1>
         <p className="text-sec text-muted">
           What your sessions say about how you work with coding agents, and what to try next. Worked out on this machine
           from your history, every time you open the page.

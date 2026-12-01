@@ -314,6 +314,12 @@ export function bucketTicks(m: Pick<MomentView, 'days'>, l: TimelineLayout, sinc
 export const ROW_LABEL_SIZE = 13
 /** The height of a moment's row. */
 export const ROWS_PITCH = 20
+/** A section label's band (a group header, "To try"): air above, the label near the bottom, a hairline under it. */
+export const SECTION_H = 30
+/** The same for the first group, right under the column header band. */
+export const SECTION_H_FIRST = 24
+/** The room a section label leaves for its chevron: the labels of groups and "To try" start after it. */
+export const SECTION_CHEV_W = 14
 /** The title column never gets narrower or wider than this. */
 export const TITLE_MIN = 120
 export const TITLE_MAX = 300
@@ -359,7 +365,8 @@ export function layoutRows(
   const rows = seenMoments(moments)
   let widest = 0
   for (const m of [...rows, ...extra]) widest = Math.max(widest, measure(m.title, 400, ROW_LABEL_SIZE) + tagWidth(m))
-  for (const p of GROUP_ORDER) widest = Math.max(widest, measure(GROUP_NAMES[p], 500, ROW_LABEL_SIZE))
+  for (const p of GROUP_ORDER)
+    widest = Math.max(widest, measure(GROUP_NAMES[p].toUpperCase(), 500, 12) * 1.15 + SECTION_CHEV_W)
   const title = Math.min(TITLE_MAX, Math.max(TITLE_MIN, Math.ceil(widest + 8)))
   const titleEnd = ROW_GLYPH_W + title
   const countRight = titleEnd + GROUP_W + COUNT_W

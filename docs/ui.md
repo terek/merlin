@@ -270,7 +270,7 @@ same whether or not a session is open in the Overview, and no page puts tools in
 ## 7a. Moments page (`/moments`)
 
 Full width, on the page surface like Overview and Cost (`bg-surface`, the page scrolls inside itself, the title block and
-section borders as on the other pages): one table, the whole page. The key is in the shell's legend panel
+section borders as on the other pages): one table, the whole page; the title carries a quiet "beta" pill (`text-meta`, muted, 1 px `--line` border). The key is in the shell's legend panel
 (`<PanelTab id="moments">`, `MomentsKey`), a map key as on the session page (`spend/Key.tsx`): the same section heading
 and 28 px sample column, one mark and one to three words per line. Depth: routine, quiet lately, new, tried, to try, could save and watching; Saves: could save (red) and saving (green), one colour per row; Groups: the bar (practised); Timeline: a square is a day (darker, more), the strip is prompts per day. No sentences, thresholds or
 category texts; those are in the row's panel. There is no legend line under the table.
@@ -291,8 +291,7 @@ the real times, never by the clamped x. An old `?sort=category` reads as the def
 
 **Groups.** The seen rows sit under three header rows, always shown, in a fixed order: Steering & context, Harness &
 automation, Frontier (the API's `persona` of a moment: `karpathy`, `boris`, `yegge`; no persona, avatar or person is
-named; the names are `GROUP_NAMES`). A header is a 20 px row in the rows' column grid: a chevron in the Depth column
-(muted, down open, right closed), the name (font-medium, `--text`), under the title column's end "7 / 9" (seen / all
+named; the names are `GROUP_NAMES`). A header is a section label, not a row: a 30 px band (24 px for the first group, under the column header band) with the label near the bottom and a hairline (`--line`) across the table under it. The label is in the column header style (`text-meta uppercase tracking-wide`, `--muted`, font-medium), starting after a small chevron (muted, down open, right closed) that sits at the Practice column's start; the Depth column is empty, and "To try" starts at the same x as the labels. under the title column's end "7 / 9" (faint, meta size; seen / all
 moments of the family, tabular) and a 40 x 4 px rounded bar (the track `--line`, the seen share `--accent` at 45%, the
 routine share, depth routine, full `--accent`), the sum of its seen rows' counts, the sum of their green savings (`--ok`,
 "≈ $44 / mo"; never red, red stays on its own row) and a quiet track: the union of the group's days (hits added per day) as
@@ -310,7 +309,7 @@ closes the group. A group with no seen row keeps its header ("0 / 9") and no row
 also suggested), the count (hits, tabular numbers), the SAVES cell (exactly one amount, in its colour, "≈ $120 / mo": what could be saved, a technique's estimate, `--bad` from $20 else muted, or what is already saved, `MomentView.saved`, `--ok`; one colour per row, red wins if both exist; empty for most rows; sortable, high to low first: red rows by amount, then green rows by amount; a second click reverses). On the orchestrator row (a seen practice with a red gap) the open row starts with the row note ("You already do this: ..."), then the gap reason, the red estimate and its how-line, the copy box, the follow-up and the link. An open row with a saving starts with a green line "≈ $12 / month saved" and a faint line on how it was worked out; then the track: a 4 px square per active
 period, opacity by hits, in buckets of k = max(1, ceil(4 / px per day)) days. The columns are measured from the font
 (title 120 to 240 px). Faint month lines run behind all rows and panels. The suggestions for unseen moments are flat rows
-after the three groups, whatever the sort, under a quiet "To try" divider (header-band style, only when there are any), with a dotted empty circle and an empty track. The column after the title is empty on rows (it holds the group header's fraction and bar); the category is not a column any more: it ends the faint "How Merlin spots it" line of an open row ("... · harness").
+after the three groups, whatever the sort, under a "To try" section label (same band, label and rule as a group header, only when there are any), with a dotted empty circle and an empty track. The column after the title is empty on rows (it holds the group header's fraction and bar); the category is not a column any more: it ends the faint "How Merlin spots it" line of an open row ("... · harness").
 
 **Techniques.** A technique (a saving, [moments.md](moments.md)) adds marks. On a suggestion row, an estimate of $20 a
 month or more replaces the dotted circle with a filled circle in `--bad` ("could save"); below that the dotted circle
