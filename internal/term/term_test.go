@@ -307,9 +307,13 @@ func TestLogStyling(t *testing.T) {
 	if !strings.Contains(got, tc.Fg(Amber, "scan Failed for x")) || !strings.Contains(got, tc.Fg(Lavender, "index-run:")) {
 		t.Errorf("amber: %q", got)
 	}
-	for _, m := range []string{"stopped", "listening on http://127.0.0.1:1"} {
-		if got := styleLogLine(tc, ts+" "+m); !strings.HasSuffix(got, tc.Fg(Green, m)) {
-			t.Errorf("green %q: %q", m, got)
+	if got := styleLogLine(tc, ts+" stopped"); !strings.HasSuffix(got, tc.Fg(Green, "stopped")) {
+		t.Errorf("green stopped: %q", got)
+	}
+	for _, m := range []string{"listening on 127.0.0.1:7443", "listening on http://127.0.0.1:7443/"} {
+		u := "http://127.0.0.1:7443/"
+		if got := styleLogLine(tc, ts+" "+m); !strings.HasSuffix(got, tc.Fg(Green, "listening on "+tc.Link(u, u))) {
+			t.Errorf("green link %q: %q", m, got)
 		}
 	}
 	if got := styleLogLine(tc, ts+" this is a very long sentence: no tag"); strings.Contains(got, string(rune(0x1b))+"[38;2;176") {

@@ -4,6 +4,8 @@ What changed in each release of Merlin Explorer for the people using it, newest 
 
 ## Unreleased
 
+- The "listening on" line in `merlin serve`'s console log is now a link that opens the UI.
+
 ## 0.10.0 — 2026-12-01
 
 - Moments is marked beta: it is still taking shape.

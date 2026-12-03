@@ -165,8 +165,16 @@ func styleLogLine(p Profile, line string) string {
 		return line
 	}
 	head := p.Dim(t.Local().Format("15:04:05")) + " "
-	if msg == "stopped" || strings.HasPrefix(msg, "listening on") {
+	if msg == "stopped" {
 		return head + p.Fg(Green, msg)
+	}
+	if addr, ok := strings.CutPrefix(msg, "listening on "); ok {
+		// People try to open this address: make it a link to the UI.
+		url := addr
+		if !strings.Contains(url, "://") {
+			url = "http://" + addr + "/"
+		}
+		return head + p.Fg(Green, "listening on "+p.Link(url, url))
 	}
 	if tag := logTag.FindString(msg); tag != "" && len(tag)-1 <= 16 {
 		head += p.Fg(Lavender, tag[:len(tag)-1]) + " "
