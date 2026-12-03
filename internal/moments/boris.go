@@ -122,7 +122,7 @@ func modelRouting(c *Corpus, emit func(Hit)) {
 			if a.Kind != model.AgentSubagent {
 				continue
 			}
-			if p := outputPrice(a.Model); p > 0 && p < main {
+			if p := outputPrice(workerModel(a)); p > 0 && p < main {
 				emit(Hit{At: a.StartedAt, Session: s.Key(), Turn: a.SpawnTurn,
 					Note: fmt.Sprintf("a subagent ran at %.0f%% of the main model's price", 100*p/main)})
 			}
@@ -285,6 +285,10 @@ func worktrees(c *Corpus, emit func(Hit)) {
 				return
 			}
 		}
+		if s.Worktree {
+			emit(Hit{At: s.D.StartedAt, Session: s.Key(), Note: "the session ran in a worktree"})
+			return
+		}
 		for _, d := range append([]string{s.D.Cwd}, s.D.Cwds...) {
 			for _, w := range worktreeDirs {
 				if strings.Contains(d, w) {
@@ -424,7 +428,7 @@ func unroutedAgents(c *Corpus) Evidence {
 		k := 0
 		var first *model.Agent
 		for _, a := range s.Agents {
-			if a.Kind == model.AgentSubagent && (a.Model == "" || a.Model == main) {
+			if m := workerModel(a); a.Kind == model.AgentSubagent && m != "" && m == main {
 				k++
 				if first == nil {
 					first = a

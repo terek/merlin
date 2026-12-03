@@ -29,8 +29,11 @@ func momentInputs(ctx context.Context, cat *catalog.Catalog) []moments.Input {
 		if info, ok := cat.Session(d.Key()); ok {
 			i.Inherited = info.InheritedTurns
 		}
-		if pl, ok := cat.Places(d.Key()); ok && pl.Repo != nil {
-			i.Project = pl.Repo.Repo
+		if pl, ok := cat.Places(d.Key()); ok {
+			if pl.Repo != nil {
+				i.Project = pl.Repo.Repo
+			}
+			i.Worktree = pl.Worktree
 		}
 		in = append(in, i)
 	}

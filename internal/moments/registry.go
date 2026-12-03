@@ -33,7 +33,7 @@ func Registry() []Moment {
 		},
 		{
 			ID: "grounded-prompt", Category: CategoryPrompt, Persona: Karpathy, Title: "Grounded prompt",
-			Detects: "Counted when your prompt names a file by its name and the agent then works on that file in the same turn.",
+			Detects: "Counted when your prompt names a file by its name and the agent then works on that file in the same turn, or attaches a file with an @-mention.",
 			What:    "Your prompt named files the agent then worked on.",
 			Try:     "Name the files, functions or commands that matter. The agent spends fewer tokens searching and guesses wrong less often.",
 			Detect:  groundedPrompt,
@@ -151,7 +151,7 @@ func Registry() []Moment {
 		},
 		{
 			ID: "worktrees", Category: CategoryParallelism, Persona: Boris, Title: "Worktrees",
-			Detects: "Counted when a session enters a worktree or works in a directory under worktrees/.",
+			Detects: "Counted when a session enters a worktree, works in a directory under worktrees/, or runs in a linked git worktree.",
 			What:    "An agent worked in a git worktree of its own.",
 			Try:     "Parallel agents in one checkout trip over each other's changes. Give each one its own git worktree.",
 			Detect:  worktrees,
@@ -244,7 +244,7 @@ func Registry() []Moment {
 		},
 		{
 			ID: "night-shift", Category: CategoryParallelism, Persona: Yegge, Title: "Night shift",
-			Detects: "Counted when two hours or more pass between two of your prompts and the agent starts three or more turns on its own in between.",
+			Detects: "Counted when two hours or more pass between two of your prompts, the agent starts three or more turns on its own in between, and keeps working two hours or more after your last prompt.",
 			What:    "Agents kept working for hours while you were away.",
 			Try:     "Hand over a well-specified, well-tested task before you leave, and come back to the result.",
 			Detect:  nightShift,

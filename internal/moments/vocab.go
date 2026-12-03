@@ -1,6 +1,10 @@
 package moments
 
-import "strings"
+import (
+	"regexp"
+	"slices"
+	"strings"
+)
 
 // The names harnesses give their tools and commands, as they appear in the digest's
 // ToolsByName and Turn.Command. This file is the only place in the package that knows them;
@@ -102,4 +106,19 @@ func isHarnessFile(path string) bool {
 		}
 	}
 	return false
+}
+
+// fileMention is how Claude Code's prompt box attaches a file: an @ at the start of the prompt or after
+// whitespace, then a path with an extension. The harness inlines the file, so the agent never opens it.
+var fileMention = regexp.MustCompile(`(?:^|\s)@([\w./~-]*[\w-]\.[A-Za-z][A-Za-z0-9]{0,5})\b`)
+
+// mentionedPaths are the distinct paths a prompt attaches with @.
+func mentionedPaths(text string) []string {
+	var out []string
+	for _, m := range fileMention.FindAllStringSubmatch(text, -1) {
+		if !slices.Contains(out, m[1]) {
+			out = append(out, m[1])
+		}
+	}
+	return out
 }

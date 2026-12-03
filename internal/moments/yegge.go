@@ -157,19 +157,23 @@ func nightShift(c *Corpus, emit func(Hit)) {
 	c.Interactive(func(s *Session) {
 		var last *model.Turn // the last human turn
 		machine := 0
+		var lastMachine time.Time // when the last machine turn since it ended
 		for _, t := range s.Turns {
 			if t.Origin != model.OriginHuman {
 				if last != nil && t.Origin != model.OriginCommand {
 					machine++
+					if e := end(t); e.After(lastMachine) {
+						lastMachine = e
+					}
 				}
 				continue
 			}
-			if last != nil && machine >= awayMachines && t.StartedAt.Sub(end(last)) >= awayFor {
-				h := turnHit(s, last, fmt.Sprintf("%d turn%s of agent work over %s while you were away", machine, plural(machine), hours(t.StartedAt.Sub(end(last)))))
+			if last != nil && machine >= awayMachines && t.StartedAt.Sub(end(last)) >= awayFor && lastMachine.Sub(end(last)) >= awayFor {
+				h := turnHit(s, last, fmt.Sprintf("%d turn%s of agent work over %s while you were away", machine, plural(machine), hours(lastMachine.Sub(end(last)))))
 				h.At = end(last)
 				emit(h)
 			}
-			last, machine = t, 0
+			last, machine, lastMachine = t, 0, time.Time{}
 		}
 	})
 }

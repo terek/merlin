@@ -200,3 +200,23 @@ func TestIDLess(t *testing.T) {
 		}
 	}
 }
+
+// Worktree is set when the checkout a session counts under is a linked worktree.
+func TestPlacesWorktree(t *testing.T) {
+	c := New()
+	w := syn("claude", "s1", "/r/.wt/one", 0, 10, []model.Turn{turn(0, "u0", "go", 0)})
+	w.Turns[0].FilesTouched = []string{"/r/.wt/one/a.go"}
+	w.Cwds = []string{"/r/.wt/one"}
+	c.Upsert(w)
+	c.SetPlaces(placesFixture())
+	p, _ := c.Places(key("s1"))
+	if p.Checkout != "/r/.wt/one" || !p.Worktree {
+		t.Errorf("checkout %q worktree %v, want the linked worktree", p.Checkout, p.Worktree)
+	}
+	d := syn("claude", "s2", "/o", 0, 10, []model.Turn{turn(0, "u0", "go", 0)})
+	d.Cwds = []string{"/o"}
+	c.Upsert(d)
+	if p, _ := c.Places(key("s2")); p.Worktree {
+		t.Errorf("checkout %q is not a linked worktree", p.Checkout)
+	}
+}

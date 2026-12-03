@@ -19,6 +19,8 @@ type Input struct {
 	// caller knows it (so a repository's worktrees count once), else empty for the directory it
 	// started in.
 	Project string
+	// Worktree: the session's checkout is a linked git worktree, as the caller's catalog knows it.
+	Worktree bool
 }
 
 // Corpus is what detectors read: every session, oldest first, with copied history removed.
@@ -40,7 +42,9 @@ type Session struct {
 	// without the compaction pseudo-agents.
 	Agents []*model.Agent
 	// Project is Input.Project, or the directory the session started in.
-	Project   string
+	Project string
+	// Worktree is Input.Worktree.
+	Worktree  bool
 	inherited map[int]bool
 	firstOwn  time.Time // start of the first own turn; zero when unknown
 	mainModel string
@@ -53,7 +57,7 @@ func newCorpus(in []Input, loc *time.Location) *Corpus {
 		if d == nil || d.Error != "" {
 			continue
 		}
-		s := &Session{D: d, Project: cmp.Or(i.Project, d.Project), inherited: map[int]bool{}}
+		s := &Session{D: d, Project: cmp.Or(i.Project, d.Project), Worktree: i.Worktree, inherited: map[int]bool{}}
 		for _, t := range i.Inherited {
 			s.inherited[t] = true
 		}

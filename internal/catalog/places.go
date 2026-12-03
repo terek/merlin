@@ -83,9 +83,11 @@ type BranchShare struct {
 // under (location.go); Checkouts, Repos and Remotes list every value it touched. Beads and
 // Branches split the best cost; NoBeadUSD is the part no bead accounts for.
 type SessionPlaces struct {
-	Repo      *RepoRef      `json:"repo,omitempty"`
-	Checkout  string        `json:"checkout,omitempty"`
-	Remote    string        `json:"remote,omitempty"`
+	Repo     *RepoRef `json:"repo,omitempty"`
+	Checkout string   `json:"checkout,omitempty"`
+	Remote   string   `json:"remote,omitempty"`
+	// Worktree: Checkout is a linked git worktree.
+	Worktree  bool          `json:"worktree,omitempty"`
 	Checkouts []string      `json:"checkouts,omitempty"`
 	Repos     []RepoRef     `json:"repos,omitempty"`
 	Remotes   []string      `json:"remotes,omitempty"`
@@ -600,6 +602,7 @@ func (fv *facets) sessionPlaces(s *sess) SessionPlaces {
 		p.Repo = &r
 	}
 	p.Checkout, p.Remote, p.Checkouts, p.Remotes = sf.checkout, sf.remote, sf.checkouts, sf.remotes
+	p.Worktree = sf.checkout != "" && fv.worktree[sf.checkout]
 	for _, k := range sf.repos {
 		p.Repos = append(p.Repos, fv.repoRef(k))
 	}

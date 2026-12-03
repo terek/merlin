@@ -146,8 +146,8 @@ a text heuristic over the prompt.
 |---|---|---|---|---|
 | `steer-mid-turn` | Steering mid-turn | prompt | a human prompt is queued while a turn runs (`Turn.queued`, origin human) | digest |
 | `interrupt-redirect` | Interrupt and redirect | prompt | an interrupted human turn is followed within 2 min by a different human prompt | digest |
-| `rewind` | Takes the other branch | prompt | an abandoned human turn (rewind), or a session forked from another | digest |
-| `grounded-prompt` | Grounded prompt | prompt | the prompt names a file (by base name) that the turn then touched | digest + heur |
+| `rewind` | Takes the other branch | prompt | an abandoned human prompt (rewind; the side-branch echo of a slash command such as `/compact` is not one), or a session forked from another | digest |
+| `grounded-prompt` | Grounded prompt | prompt | the prompt names a file (by base name) that the turn then touched, or @-mentions a file (the harness inlines it, so it is never opened) | digest + heur |
 | `pasted-evidence` | Shows the evidence | prompt | an image is attached, or the prompt holds 2+ lines that look like an error or stack trace | digest + heur |
 | `acceptance-criteria` | Spec with criteria | prompt | a prompt of 300+ bytes with 3+ list items and a constraint word (must, never, verify, test, …) | heur |
 | `one-shot-spec` | One-shot spec | prompt | a prompt of 120+ words, 10+ tool calls, not interrupted, no correction next | heur |
@@ -167,11 +167,11 @@ starting like "no", "wrong", "still", "doesn't work", "revert", ….
 | `custom-command` | Own commands and skills | harness | a slash command that is not built in, or the `Skill` tool | digest |
 | `builds-harness` | Builds the harness | harness | a turn with edits touched CLAUDE.md, AGENTS.md, `.claude/skills`, commands, agents, hooks or settings | digest |
 | `context-isolation` | Context isolation | context | a fresh-context subagent of type Explore, or one with 5+ read-only calls and no edits | digest |
-| `model-routing` | Model routing | harness | a subagent on a model with a lower output price than the session's main model | digest |
-| `orchestrator` | Orchestrator and implementors | harness | a session on a premium main model whose sub-agents on a cheaper model made 3+ edit calls, more than the main thread; one hit per day of their work | digest |
+| `model-routing` | Model routing | harness | a subagent billed on a model with a lower output price than the session's main model (the model it was billed on, not the alias it was started with) | digest |
+| `orchestrator` | Orchestrator and implementors | harness | a session on a premium main model whose sub-agents on a cheaper model made 3+ edit and shell calls, more than the main thread; one hit per day of their work | digest |
 | `compressed-shell` | Compressed shell output (rtk) | harness | a turn in which a PreToolUse hook rewrote a shell call to run through a compressor such as rtk: the hook's own `hook_success` record in the transcript (`Turn.shellCompressed`, transcript-format §4c). The settings only say whether it is configured, for the row's note: "rtk is on: it rewrote 1,240 shell commands in the last 28 days.", "configured, but no rewrites seen lately" or "not set up" (`MomentView.note`) | digest (+ setup for the note) |
 | `parallel-sessions` | Parallel sessions | parallelism | 2+ sessions working at once (turns less than 5 min apart form one stretch); one hit per day | digest |
-| `worktrees` | Worktrees | parallelism | `EnterWorktree`, or a working directory under `worktrees/` | digest |
+| `worktrees` | Worktrees | parallelism | `EnterWorktree`, a working directory under `worktrees/`, or a checkout that is a linked git worktree (`Input.Worktree`, from the catalog) | digest |
 | `background-agents` | Background agents | parallelism | a background subagent | digest |
 | `automation` | Automation | harness | scripted sessions (one hit per day), scheduled turns, or `ScheduleWakeup`/`CronCreate` | digest |
 | `ships-pr` | Ships | harness | a PR linked from the session | digest |
@@ -189,7 +189,7 @@ starting like "no", "wrong", "still", "doesn't work", "revert", ….
 | `personas` | Persistent personas | harness | `/wake`, `/sleep` or `/handoff`, or a file under `personas/` touched; one hit per session ([model welfare](https://yegge.ai/essays/model-welfare/)) | digest |
 | `forked-agents` | Forks itself | parallelism | a subagent that inherits its parent's context | digest |
 | `two-harnesses` | Two harnesses | harness | sessions in two harnesses in one ISO week | digest |
-| `night-shift` | Night shift | parallelism | 2h+ between two human prompts with 3+ machine-started turns in between | digest |
+| `night-shift` | Night shift | parallelism | 2h+ between two human prompts with 3+ machine-started turns in between, the last of them ending 2h+ after the first prompt | digest |
 
 ### Symptoms
 
@@ -199,7 +199,7 @@ starting like "no", "wrong", "still", "doesn't work", "revert", ….
 | `clean-slate` | a session went past 40 human prompts | context |
 | `deliberate-compact` | any auto-compaction (cold ones are counted separately) | context |
 | `custom-command` | the same prompt (20+ characters) was typed 3+ times | harness |
-| `model-routing` | 3+ subagents ran on the main session's model | harness |
+| `model-routing` | 3+ subagents were billed on the main session's model (an agent whose model is unknown does not count) | harness |
 
 ### Planned (need parser work)
 

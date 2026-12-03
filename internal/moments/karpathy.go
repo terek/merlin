@@ -47,7 +47,8 @@ func interruptRedirect(c *Corpus, emit func(Hit)) {
 func rewind(c *Corpus, emit func(Hit)) {
 	c.Interactive(func(s *Session) {
 		for _, t := range s.Turns {
-			if t.Abandoned && t.Origin == model.OriginHuman && !t.StartedAt.IsZero() {
+			// A typed slash command is recorded twice, the echo on a side branch: not a rewind.
+			if t.Abandoned && t.Origin == model.OriginHuman && !t.StartedAt.IsZero() && !strings.HasPrefix(strings.TrimSpace(t.UserText), "/") {
 				emit(turnHit(s, t, "rewound past this prompt"))
 			}
 		}
@@ -63,9 +64,6 @@ var pathToken = regexp.MustCompile(`[\w./@-]*[\w-]\.[A-Za-z][A-Za-z0-9]{0,5}\b`)
 func groundedPrompt(c *Corpus, emit func(Hit)) {
 	c.Interactive(func(s *Session) {
 		s.HumanTurns(func(t, _ *model.Turn) {
-			if len(t.FilesTouched) == 0 {
-				return
-			}
 			touched := map[string]bool{}
 			for _, f := range t.FilesTouched {
 				touched[path.Base(f)] = true
@@ -79,6 +77,10 @@ func groundedPrompt(c *Corpus, emit func(Hit)) {
 			}
 			if n := len(named); n > 0 {
 				emit(turnHit(s, t, fmt.Sprintf("named %d file%s the agent then opened", n, plural(n))))
+				return
+			}
+			if n := len(mentionedPaths(t.UserText)); n > 0 {
+				emit(turnHit(s, t, fmt.Sprintf("attached %d file%s with @", n, plural(n))))
 			}
 		})
 	})

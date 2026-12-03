@@ -4,6 +4,8 @@ What changed in each release of Merlin Explorer for the people using it, newest 
 
 ## Unreleased
 
+- Moments counts more faithfully: model routing now sees sub-agents started as "sonnet" or "haiku" (it saw only a few, while its saving counted them all), worktrees include linked git worktrees, a prompt that attaches a file with @ counts as grounded, typing /compact no longer counts as a rewind, and night shift needs the agents to keep working two hours after your last prompt.
+
 ## 0.10.1 — 2026-12-03
 
 - The "listening on" line in `merlin serve`'s console log is now a link that opens the UI, and the UI link at the top of the banner is green.

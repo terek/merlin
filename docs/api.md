@@ -1289,8 +1289,8 @@ use). `timeline[]` is every bd call that named it, in time order across sessions
 too), `title` and `reason` (the close reason).
 
 A session summary carries `repo` (`RepoRef`), `checkout`, `remote` and `beads[]` (`id`, `title`,
-`status`, `root`; most spent on first). The detail carries `places`: `repo`, `checkout`, `remote`,
-`checkouts[]`, `repos[]` (`RepoRef`) and `remotes[]` (every value it touched, sorted),
+`status`, `root`; most spent on first). The detail carries `places`: `repo`, `checkout`, `worktree` (true when that checkout is a linked
+git worktree; omitted otherwise), `remote`, `checkouts[]`, `repos[]` (`RepoRef`) and `remotes[]` (every value it touched, sorted),
 `branches[]` (`name`, `usd`), `beads[]` (`BeadRef` with `usd` and `ops`, the bd operations it ran)
 and `noBeadUSD`.
 
