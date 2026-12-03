@@ -4,6 +4,8 @@ What changed in each release of Merlin Explorer for the people using it, newest 
 
 ## Unreleased
 
+## 0.10.1 — 2026-12-03
+
 - The "listening on" line in `merlin serve`'s console log is now a link that opens the UI, and the UI link at the top of the banner is green.
 
 ## 0.10.0 — 2026-12-01
