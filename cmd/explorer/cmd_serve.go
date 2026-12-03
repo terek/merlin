@@ -169,7 +169,7 @@ func runServe(args []string) int {
 // printServeBanner is the styled start-up banner (stderr is a terminal).
 func printServeBanner(p term.Profile, port int, home string) {
 	url := fmt.Sprintf("http://127.0.0.1:%d/", port)
-	lines := []term.BannerLine{{Label: "ui", Value: p.Link(url, url)}}
+	lines := []term.BannerLine{{Label: "ui", Value: p.Fg(term.Green, p.Link(url, url))}}
 	if !webui.Built() {
 		lines = []term.BannerLine{
 			{Label: "api", Value: p.Link(url+"api/", url+"api/")},
