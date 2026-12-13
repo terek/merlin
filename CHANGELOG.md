@@ -4,6 +4,7 @@ What changed in each release of Merlin Explorer for the people using it, newest 
 
 ## Unreleased
 
+- Prices for Claude Fable 5.2, Mythos 5.2, 5.1 and 5, the retired Opus 4.1 and 4, and GPT-6.3 Astra, GPT-6.2 Astra and Sol and GPT-6.1 Terra: sessions on them are no longer lower bounds.
 - Spend Claude Code reports for a model Merlin can't price no longer shows as overhead: it shows under the model's name and is left out of the total, which becomes a lower bound; a price of 0 in config.json marks a model free. The Cost page names the models with no price and links to how to add one.
 - Session graph: an agent's own sub-agents get rows of their own, with a name, their spend and a line from the agent that launched them, instead of unlabelled lines on its row. Selecting one shows who launched it and what it cost.
 - Moments counts more faithfully: model routing now sees sub-agents started as "sonnet" or "haiku" (it saw only a few, while its saving counted them all), worktrees include linked git worktrees, a prompt that attaches a file with @ counts as grounded, typing /compact no longer counts as a rewind, and night shift needs the agents to keep working two hours after your last prompt.

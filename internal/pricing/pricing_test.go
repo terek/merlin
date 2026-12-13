@@ -460,3 +460,43 @@ func TestBuiltin(t *testing.T) {
 		t.Error("Default().Builtin")
 	}
 }
+
+// TestModels202612 pins the models added from the vendors' pricing pages read 2026-12-13:
+// 100,000 each of input, cache read and output (below every long-context threshold), standard and fast, and the dated API ids.
+func TestModels202612(t *testing.T) {
+	tab := Default()
+	tok := model.Tokens{Input: 1e5, CacheRead: 1e5, Output: 1e5}
+	for _, c := range []struct {
+		name      string
+		std, fast float64 // per million of each; fast == std when the model has no fast mode
+	}{
+		{"claude-fable-5-2", 8 + 0.2 + 40, 2 * 48.2},
+		{"claude-mythos-5-2", 8 + 0.2 + 40, 2 * 48.2},
+		{"claude-mythos-5-1", 10 + 0.25 + 50, 60.25},
+		{"claude-mythos-5", 10 + 1 + 50, 61},
+		{"claude-opus-4-1", 15 + 1.5 + 75, 91.5},
+		{"claude-opus-4-1-20250805", 91.5, 91.5},
+		{"claude-opus-4", 91.5, 91.5},
+		{"claude-opus-4-20250514", 91.5, 91.5},
+		{"gpt-6.3-astra", 8 + 0.4 + 40, 2 * 48.4},
+		{"gpt-6.2-astra", 8 + 0.4 + 40, 2 * 48.4},
+		{"gpt-6.2-sol", 2 + 0.1 + 10, 2 * 12.1},
+		{"gpt-6.1-terra", 1 + 0.05 + 5, 2 * 6.05},
+		// unchanged neighbours: the new dateless claude-opus-4 must not capture them
+		{"claude-opus-4-8", 5 + 0.5 + 25, 2 * 30.5},
+		{"claude-opus-4-5-20251101", 30.5, 30.5},
+	} {
+		std, ok := tab.Cost(c.name, tok, false)
+		if !ok {
+			t.Errorf("%s unpriced", c.name)
+			continue
+		}
+		fast, _ := tab.Cost(c.name, tok, true)
+		if math.Abs(std.USD-c.std/10) > 1e-9 || math.Abs(fast.USD-c.fast/10) > 1e-9 {
+			t.Errorf("%s: standard %v fast %v, want %v and %v", c.name, std.USD, fast.USD, c.std/10, c.fast/10)
+		}
+	}
+	// long context: gpt-6.2-sol above 272,000 input tokens
+	long, _ := tab.Cost("gpt-6.2-sol", model.Tokens{Input: 300000}, false)
+	near(t, long.USD, 0.3*4)
+}

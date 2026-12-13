@@ -9,8 +9,9 @@ describe('modelColor', () => {
     expect(modelColor('claude-sonnet-5-5')).toBe('var(--series-2)')
     expect(modelColor('claude-haiku-5-5')).toBe('var(--series-3)')
     expect(modelColor('claude-fable-5-2')).toBe('var(--series-4)')
-    expect(modelColor('gpt-6.1-astra')).toBe('var(--model-astra)')
-    expect(modelColor('gpt-6.1-sol')).toBe('var(--model-sol)')
+    expect(modelColor('gpt-6.3-astra')).toBe('var(--model-astra)')
+    expect(modelColor('gpt-6.2-sol')).toBe('var(--model-sol)')
+    expect(modelColor('gpt-6.1-sol')).toBe('color-mix(in srgb, var(--model-sol) 65%, var(--surface))')
     expect(modelColor('gpt-6.1-luna')).toBe('var(--model-luna)')
   })
   test('versions are lightness steps, the newest in full colour', () => {
