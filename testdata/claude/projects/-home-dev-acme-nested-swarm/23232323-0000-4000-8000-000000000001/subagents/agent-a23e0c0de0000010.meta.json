@@ -1,0 +1,8 @@
+{
+  "agentType": "Explore",
+  "description": "Count the env files",
+  "toolUseId": "toolu_sw_l1",
+  "parentAgentId": "a23e0c0de0000002",
+  "spawnDepth": 2,
+  "model": "haiku"
+}

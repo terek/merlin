@@ -8,7 +8,7 @@ import { createContext, Fragment, type ReactNode, useContext, useState } from 'r
 import type { Agent, InboxMessage, Job, QueuedPrompt, Turn } from '../../api/types'
 import { agentRole, ROLE_LABEL } from '../../lib/agent'
 import { cn } from '../../lib/cn'
-import { formatDuration, plural } from '../../lib/format'
+import { formatDuration, formatMoney, plural } from '../../lib/format'
 import { inboxBody } from '../../lib/inbox'
 import { fullTime, parseTime, timeOfDay } from '../../lib/time'
 import { unwrapMachineText } from '../../lib/wrapper'
@@ -377,7 +377,7 @@ function AgentWork({
   const a = u.agent
   const label = agentLabel(a)
   const open = openTurn(a, u.startMs, u.ordinal)
-  const thread = agentThread(a, open)
+  const thread = agentThread(a, open, u.parent ? agentLabel(u.parent) : undefined)
   // turns the reader has opened or closed by hand; the selected one starts open
   const [toggled, setToggled] = useState<Set<number>>(new Set())
   const isOpen = (x: Exchange) => x.open !== toggled.has(x.index)
@@ -393,6 +393,8 @@ function AgentWork({
   const byName = here?.toolsByName ?? a.toolsByName
   const reached = reachedLine(u.reports)
   const role = ROLE_LABEL[agentRole(a)]
+  // an agent another agent launched: who, and the piece of that agent's work it was launched in
+  const { parent, parentUnit } = u
   return (
     <FrameSection
       title={
@@ -430,8 +432,25 @@ function AgentWork({
     >
       <div className="space-y-3">
         <p className="text-sec text-muted">
-          {u.ordinal === 1 ? 'Launched' : u.woken ? 'Woken by its own background work' : 'Sent a message'} in{' '}
-          <Go onClick={() => onOpenTurn(u.launch)}>turn {u.launch}</Go>
+          {u.ordinal === 1 ? 'Launched' : u.woken ? 'Woken by its own background work' : 'Sent a message'}
+          {parent && (
+            <>
+              {' by '}
+              <Go
+                onClick={() => (parentUnit ? onSelectUnit(parentUnit.id) : onOpenAgent(parent.id))}
+                title={parent.description}
+              >
+                {agentLabel(parent)}
+              </Go>
+            </>
+          )}{' '}
+          in <Go onClick={() => onOpenTurn(u.launch)}>turn {u.launch}</Go>
+          {parent && (
+            <>
+              {' · '}its own calls {a.unrecorded && u.bucket.usd === 0 ? 'not recorded' : formatMoney(u.bucket.usd)}
+              {u.returned ? ' · its report went to the agent that launched it' : ' · no report came back'}
+            </>
+          )}
           {reached && (
             <>
               {' · '}
@@ -444,7 +463,7 @@ function AgentWork({
               ))}
             </>
           )}
-          {!reached && !u.returned && ' · no report came back'}
+          {!parent && !reached && !u.returned && ' · no report came back'}
         </p>
         {thread.map((x) =>
           isOpen(x) ? (
@@ -624,7 +643,7 @@ export function TurnBox({ branch, branchTitle, selection, onSelect, onOpenAgent 
       )
     }
   } else if (selection.kind === 'unit') {
-    const unit = model.units.find((u) => u.id === selection.id)
+    const unit = model.unitsById.get(selection.id)
     if (unit) {
       body = (
         <AgentWork

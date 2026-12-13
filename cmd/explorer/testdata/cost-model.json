@@ -3,10 +3,10 @@
   "rows": [
     {
       "key": "claude-sonnet-5-5",
-      "sessions": 35,
-      "totalUSD": 0.5017100000000001,
+      "sessions": 36,
+      "totalUSD": 0.6904600000000001,
       "reportedUSD": 0.020499999999999997,
-      "attributedUSD": 0.48121000000000014,
+      "attributedUSD": 0.6699600000000001,
       "compactions": {
         "calls": 3,
         "cold": 0,
@@ -16,24 +16,31 @@
       }
     },
     {
-      "key": "claude-opus-5-5",
+      "key": "claude-haiku-4-5-20251001",
       "sessions": 2,
-      "totalUSD": 0.07680000000000001,
+      "totalUSD": 0.37284999999999996,
+      "reportedUSD": 0.00475,
+      "attributedUSD": 0.36810000000000004,
+      "compactions": {
+        "calls": 1,
+        "cold": 0,
+        "usd": 0.005795,
+        "warmUSD": 0.005795,
+        "uncoveredUSD": 0.005795
+      }
+    },
+    {
+      "key": "claude-opus-5-5",
+      "sessions": 3,
+      "totalUSD": 0.21028000000000002,
       "reportedUSD": 0.0516,
-      "attributedUSD": 0.0252
+      "attributedUSD": 0.15868
     },
     {
       "key": "claude-fable-5-1",
       "sessions": 1,
       "totalUSD": 0.05125,
       "reportedUSD": 0.05125,
-      "attributedUSD": 0
-    },
-    {
-      "key": "claude-haiku-4-5-20251001",
-      "sessions": 1,
-      "totalUSD": 0.00475,
-      "reportedUSD": 0.00475,
       "attributedUSD": 0
     },
     {
@@ -53,18 +60,18 @@
     }
   ],
   "total": {
-    "totalUSD": 0.63751,
+    "totalUSD": 1.3278400000000004,
     "reportedUSD": 0.1311,
-    "attributedUSD": 0.5064100000000001,
+    "attributedUSD": 1.19674,
     "compactions": {
-      "calls": 3,
+      "calls": 4,
       "cold": 0,
-      "usd": 0.06896,
-      "warmUSD": 0.06896,
-      "uncoveredUSD": 0.06896
+      "usd": 0.07475499999999999,
+      "warmUSD": 0.07475499999999999,
+      "uncoveredUSD": 0.07475499999999999
     }
   },
-  "sessions": 35,
+  "sessions": 36,
   "unpriced": [
     {
       "model": "claude-nova-9-9",
@@ -76,7 +83,7 @@
   "backing": {
     "exact": 1,
     "partial": 0,
-    "estimated": 33,
+    "estimated": 34,
     "scriptedRuns": 1
   }
 }

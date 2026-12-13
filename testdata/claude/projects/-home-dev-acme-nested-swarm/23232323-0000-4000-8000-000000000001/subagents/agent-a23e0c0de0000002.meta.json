@@ -1,0 +1,7 @@
+{
+  "agentType": "general-purpose",
+  "description": "Audit the config",
+  "toolUseId": "toolu_sw_02",
+  "spawnDepth": 1,
+  "model": "sonnet"
+}

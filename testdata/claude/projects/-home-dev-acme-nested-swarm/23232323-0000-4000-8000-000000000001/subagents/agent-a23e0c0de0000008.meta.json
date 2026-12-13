@@ -1,0 +1,8 @@
+{
+  "agentType": "general-purpose",
+  "description": "Check the secrets",
+  "toolUseId": "toolu_sw_c1",
+  "parentAgentId": "a23e0c0de0000002",
+  "spawnDepth": 2,
+  "model": "haiku"
+}

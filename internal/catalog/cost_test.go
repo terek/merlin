@@ -299,8 +299,8 @@ func TestScriptedSessionsAreAggregated(t *testing.T) {
 			t.Errorf("scripted session listed: %v", s.Key)
 		}
 	}
-	if len(l.Sessions) != 34 {
-		t.Errorf("listed %d sessions, want 34 (35 minus the scripted one)", len(l.Sessions))
+	if len(l.Sessions) != 35 {
+		t.Errorf("listed %d sessions, want 35 (36 minus the scripted one)", len(l.Sessions))
 	}
 	if len(l.Scripted) != 1 {
 		t.Fatalf("scripted lines = %+v", l.Scripted)

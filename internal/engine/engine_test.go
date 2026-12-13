@@ -25,7 +25,7 @@ import (
 const (
 	plainID   = "01010101-0000-4000-8000-000000000001"
 	plainProj = "-home-dev-acme-plain"
-	fixtureN  = 35
+	fixtureN  = 36
 )
 
 // copyClaude copies the fixture tree into a temp dir and returns it as a config dir.
@@ -590,7 +590,7 @@ func TestProgressMonotonicAcrossRescans(t *testing.T) {
 	go e.Run(ctx)
 
 	var polled []engine.Progress
-	for i := 0; i < 6; i++ { // each rescan comes while the backlog (35 x 15ms / 2 workers) is under way
+	for i := 0; i < 6; i++ { // each rescan comes while the backlog (36 x 15ms / 2 workers) is under way
 		e.BeginRescan()
 		if err := e.Reconcile(ctx); err != nil {
 			t.Fatal(err)

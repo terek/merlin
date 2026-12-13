@@ -1,9 +1,9 @@
 Cost by kind  (all time)
 KIND                            SESSIONS    COST  REPORTED  ATTRIBUTED
-interactive                           34  $0.624    $0.117      $0.506
+interactive                           35   $1.31    $0.117       $1.20
 sdk (scripted runs with spend)         1  $0.014    $0.014          $0
-TOTAL                                 35  $0.638    $0.131      $0.506
+TOTAL                                 36   $1.33    $0.131       $1.20
 
-Of $0.638: $0.131 (21%) was reported by the harness itself; $0.506 (79%) is recomputed from tokens where it reported nothing.
-Compaction calls, estimated: $0.069 for 3 compactions. $0.069 of it is in no figure above (outside every reported window).
-Sessions: 1 exact, 0 partial, 33 estimated; plus 1 scripted run, counting any that made no API call  (exact: fully reported; partial: some spend outside the reported windows; estimated: nothing reported; recorded: the harness's own per-call figures, no total; unknown: work but no billed message, cost shown as —, not counted)
+Of $1.33: $0.131 (10%) was reported by the harness itself; $1.20 (90%) is recomputed from tokens where it reported nothing.
+Compaction calls, estimated: $0.075 for 4 compactions. $0.075 of it is in no figure above (outside every reported window).
+Sessions: 1 exact, 0 partial, 34 estimated; plus 1 scripted run, counting any that made no API call  (exact: fully reported; partial: some spend outside the reported windows; estimated: nothing reported; recorded: the harness's own per-call figures, no total; unknown: work but no billed message, cost shown as —, not counted)

@@ -1467,6 +1467,423 @@ function costState(k: string, f: F, hidden: boolean, suffix: Record<string, stri
   inner.turnEnd(5000, 4)
 }
 
+// ================================================================ 23 nested swarm
+// Main starts two background, addressable agents (planner, auditor; depth 1). planner starts four
+// workers in one message and a fifth later; auditor starts checker (addressable), a scanner and a
+// late worker (depth 2). Times are written as minutes:seconds after the scenario's base time.
+const SW = (m: number, s = 0) => base(23) + (m * 60 + s) * 1000
+const swAt = (f: F, m: number, s = 0) => f.at(iso(SW(m, s)))
+const swa = (n: number) => aid(23, n)
+const PLANNER = swa(1)
+const AUDITOR = swa(2)
+const CHECKER = swa(8)
+{
+  const f = mk(23, 'nested-swarm', { projKey: keyOf('nested-swarm') })
+  const note = (id: string, tu: string, desc: string, text: string) =>
+    `<task-notification>\n<task-id>${id}</task-id>\n<tool-use-id>${tu}</tool-use-id>\n<status>completed</status>\n<summary>Agent "${desc}" completed</summary>\n<result>${text}</result>\n</task-notification>`
+  const bgMeta = (a: F, agentType: string, description: string, toolUseId: string, model: string, parent?: string) =>
+    writeMeta(a, {
+      agentType,
+      description,
+      toolUseId,
+      ...(parent ? { parentAgentId: parent } : {}),
+      spawnDepth: parent ? 2 : 1,
+      model,
+    })
+
+  // ---- main, turn 1: start planner and auditor in the background
+  f.user('plan the migration and audit the config')
+  const m1a = f.asst(
+    'msg_sw_01',
+    [
+      T('Starting a planner and an auditor in the background.'),
+      TU('toolu_sw_01', 'Agent', {
+        name: 'planner',
+        description: 'Plan the migration',
+        prompt: 'Plan the storage migration: survey the modules, then write the plan.',
+        subagent_type: 'general-purpose',
+        run_in_background: true,
+      }),
+    ],
+    u(1000, 300, 0, 0, 6000),
+    { model: OPUS, stop: null },
+  )
+  const m1b = f.asst(
+    'msg_sw_01',
+    [
+      TU('toolu_sw_02', 'Agent', {
+        name: 'auditor',
+        description: 'Audit the config',
+        prompt: 'Audit the configuration files and report anything risky.',
+        subagent_type: 'general-purpose',
+        run_in_background: true,
+      }),
+    ],
+    u(1000, 300, 0, 0, 6000),
+    { model: OPUS },
+  )
+  f.result(
+    'toolu_sw_01',
+    [T('Agent launched in the background')],
+    {
+      status: 'async_launched',
+      agentId: PLANNER,
+      description: 'Plan the migration',
+      resolvedModel: 'sonnet',
+      outputFile: `/home/dev/.fixture/tasks/${PLANNER}.output`,
+    },
+    { parent: m1a },
+  )
+  f.result(
+    'toolu_sw_02',
+    [T('Agent launched in the background')],
+    {
+      status: 'async_launched',
+      agentId: AUDITOR,
+      description: 'Audit the config',
+      resolvedModel: 'sonnet',
+      outputFile: `/home/dev/.fixture/tasks/${AUDITOR}.output`,
+    },
+    { parent: m1b },
+  )
+  f.asst('msg_sw_02', [T('Both agents are running; I will report when they finish.')], u(100, 150, 7000, 0, 500), {
+    model: OPUS,
+  })
+  f.turnEnd(10000, 6)
+
+  // ---- planner (depth 1): four workers in one message, a fifth later
+  const P = sub(f, PLANNER, 2)
+  P.t = SW(0, 15)
+  P.user('Plan the storage migration: survey the modules, then write the plan.')
+  P.asst('msg_sw_p1', [TU('toolu_sw_p1', 'Glob', { pattern: 'src/**/*.ts' })], u(500, 60, 0, 7500))
+  P.adv(2)
+  P.result('toolu_sw_p1', '31 files', { numFiles: 31 })
+  P.at(iso(SW(0, 40)))
+  const spawnLine = (id: string, name: string, stop?: null) =>
+    P.asst(
+      'msg_sw_p2',
+      [TU(id, 'Agent', { description: name, prompt: `${name}.`, subagent_type: 'Explore' })],
+      u(300, 300, 8000, 1700),
+      stop === null ? { stop: null } : {},
+    )
+  const pl1 = spawnLine('toolu_sw_w1', 'Survey the storage layer', null)
+  P.adv(0)
+  const pl2 = spawnLine('toolu_sw_w2', 'Survey the cache layer', null)
+  P.adv(0)
+  const pl3 = spawnLine('toolu_sw_w3', 'Survey the query code', null)
+  P.adv(0)
+  const pl4 = spawnLine('toolu_sw_w4', 'Survey the test setup')
+
+  const step = (a: F, sec: number, id: string, blocks: J[], x: U, m = HAIKU) => {
+    a.t = SW(0, sec)
+    return a.asst(id, blocks, x, { model: m })
+  }
+  // W1: 2m48s, context grows to 45,000
+  const W1 = sub(P, swa(3), 4)
+  W1.t = SW(0, 42)
+  W1.user('Survey the storage layer.')
+  step(W1, 45, 'msg_sw_w1_1', [TU('toolu_sw_w1_1', 'Grep', { pattern: 'openDb', path: '/home/dev/acme/nested-swarm' })], u(1000, 100, 0, 39000))
+  W1.adv(30)
+  W1.result('toolu_sw_w1_1', '14 matches', { mode: 'content', numFiles: 6 })
+  step(W1, 130, 'msg_sw_w1_2', [TU('toolu_sw_w1_2', 'Read', { file_path: '/home/dev/acme/nested-swarm/src/db.ts' })], u(200, 80, 40000, 2800))
+  W1.adv(2)
+  W1.result('toolu_sw_w1_2', 'export {}', { type: 'text' })
+  step(W1, 208, 'msg_sw_w1_3', [T('Storage layer: 6 modules open the database directly.')], u(200, 150, 43000, 1800))
+  W1.at(iso(SW(3, 30)))
+  W1.adv(0)
+  // W2: 1m37s, small context (12,000)
+  const W2 = sub(P, swa(4), 5)
+  W2.t = SW(0, 43)
+  W2.user('Survey the cache layer.')
+  step(W2, 46, 'msg_sw_w2_1', [TU('toolu_sw_w2_1', 'Glob', { pattern: 'src/cache/**' })], u(500, 50, 0, 7500))
+  W2.adv(20)
+  W2.result('toolu_sw_w2_1', '5 files', { numFiles: 5 })
+  step(W2, 138, 'msg_sw_w2_2', [T('Cache layer: 5 files, one shared client.')], u(200, 100, 8000, 3800))
+  // W3: 2m55s, grows to 55,000 and compacts
+  const W3 = sub(P, swa(5), 6)
+  W3.t = SW(0, 45)
+  W3.user('Survey the query code.')
+  step(W3, 48, 'msg_sw_w3_1', [TU('toolu_sw_w3_1', 'Grep', { pattern: 'SELECT', path: '/home/dev/acme/nested-swarm' })], u(1000, 100, 0, 44000))
+  W3.adv(25)
+  W3.result('toolu_sw_w3_1', '40 matches', { mode: 'content', numFiles: 12 })
+  step(W3, 100, 'msg_sw_w3_2', [TU('toolu_sw_w3_2', 'Read', { file_path: '/home/dev/acme/nested-swarm/src/queries.ts' })], u(300, 80, 45000, 4700))
+  W3.adv(3)
+  W3.result('toolu_sw_w3_2', 'export {}', { type: 'text' })
+  const w3pre = step(W3, 150, 'msg_sw_w3_3', [T('Read the query modules')], u(200, 60, 50000, 4800))
+  W3.at(iso(SW(2, 35)))
+  W3.boundary('auto', { preTokens: 55000, postTokens: 9000, durationMs: 6000 }, w3pre)
+  W3.summary(SUMMARY_NO_TAIL('The agent surveyed the query modules and found 40 raw SELECTs in 12 files.'))
+  step(W3, 218, 'msg_sw_w3_4', [T('Query code: 40 raw SELECTs in 12 files.')], u(300, 200, 0, 8700))
+  // W4: 1m04s, small (8,000)
+  const W4 = sub(P, swa(6), 7)
+  W4.t = SW(0, 46)
+  W4.user('Survey the test setup.')
+  step(W4, 50, 'msg_sw_w4_1', [TU('toolu_sw_w4_1', 'Glob', { pattern: '**/*.test.ts' })], u(500, 40, 0, 5500))
+  W4.adv(15)
+  W4.result('toolu_sw_w4_1', '9 files', { numFiles: 9 })
+  step(W4, 105, 'msg_sw_w4_2', [T('Test setup: 9 test files, one shared fixture.')], u(100, 60, 6000, 1900))
+
+  // the four results reach planner in the order the workers finish
+  const wr: [F, string, string][] = [
+    [W4, 'toolu_sw_w4', 'Test setup: 9 test files, one shared fixture.'],
+    [W2, 'toolu_sw_w2', 'Cache layer: 5 files, one shared client.'],
+    [W1, 'toolu_sw_w1', 'Storage layer: 6 modules open the database directly.'],
+    [W3, 'toolu_sw_w3', 'Query code: 40 raw SELECTs in 12 files.'],
+  ]
+  const parents: Record<string, string> = { toolu_sw_w1: pl1, toolu_sw_w2: pl2, toolu_sw_w3: pl3, toolu_sw_w4: pl4 }
+  const ends: Record<string, number> = { toolu_sw_w4: 110, toolu_sw_w2: 140, toolu_sw_w1: 210, toolu_sw_w3: 220 }
+  for (const [w, tu, text] of wr) {
+    w.t = SW(0, ends[tu]) - 2000
+    P.t = SW(0, ends[tu])
+    P.result(tu, [T(text)], completed(w, 'Explore', text), { parent: parents[tu] })
+  }
+  const wmeta = (w: F, desc: string, tu: string) => bgMeta(w, 'Explore', desc, tu, 'haiku', PLANNER)
+  wmeta(W1, 'Survey the storage layer', 'toolu_sw_w1')
+  wmeta(W2, 'Survey the cache layer', 'toolu_sw_w2')
+  wmeta(W3, 'Survey the query code', 'toolu_sw_w3')
+  wmeta(W4, 'Survey the test setup', 'toolu_sw_w4')
+
+  // planner's fifth worker, on its own after the four reported
+  P.at(iso(SW(4, 5)))
+  P.asst(
+    'msg_sw_p3',
+    [
+      T('All four reported. One more look at the migration scripts.'),
+      TU('toolu_sw_w5', 'Agent', {
+        description: 'Survey the migrations',
+        prompt: 'Survey the migration scripts.',
+        subagent_type: 'Explore',
+      }),
+    ],
+    u(500, 200, 10000, 2000),
+  )
+  const W5 = sub(P, swa(7), 8)
+  W5.t = SW(4, 10)
+  W5.user('Survey the migration scripts.')
+  step(W5, 4 * 60 + 14, 'msg_sw_w5_1', [TU('toolu_sw_w5_1', 'Glob', { pattern: 'migrations/*.sql' })], u(400, 60, 0, 5600))
+  W5.adv(20)
+  W5.result('toolu_sw_w5_1', '7 files', { numFiles: 7 })
+  step(W5, 5 * 60 + 12, 'msg_sw_w5_2', [T('Migrations: 7 scripts, none reversible.')], u(100, 100, 6000, 300))
+  bgMeta(W5, 'Explore', 'Survey the migrations', 'toolu_sw_w5', 'haiku', PLANNER)
+  P.at(iso(SW(5, 16)))
+  P.result('toolu_sw_w5', [T('Migrations: 7 scripts, none reversible.')], completed(W5, 'Explore', 'Migrations: 7 scripts, none reversible.'))
+  P.at(iso(SW(5, 25)))
+  P.asst(
+    'msg_sw_p4',
+    [TU('toolu_sw_p4', 'Write', { file_path: '/home/dev/acme/nested-swarm/PLAN.md', content: '# Migration plan\n' })],
+    u(300, 400, 12500, 700),
+  )
+  P.adv(3)
+  P.result('toolu_sw_p4', 'File created', { type: 'create' })
+  P.at(iso(SW(5, 35)))
+  P.asst('msg_sw_p5', [T('Plan written: storage, cache, queries and migrations, in that order.')], u(300, 150, 13500, 700))
+  bgMeta(P, 'general-purpose', 'Plan the migration', 'toolu_sw_01', 'sonnet')
+
+  // ---- auditor (depth 1): checker (addressable), scanner, then a late worker
+  const A = sub(f, AUDITOR, 3)
+  A.t = SW(0, 20)
+  A.user('Audit the configuration files and report anything risky.')
+  A.asst('msg_sw_a1', [TU('toolu_sw_a1', 'Glob', { pattern: '**/*.config.*' })], u(500, 60, 0, 11500))
+  A.adv(2)
+  A.result('toolu_sw_a1', '8 files', { numFiles: 8 })
+  A.at(iso(SW(0, 50)))
+  const al1 = A.asst(
+    'msg_sw_a2',
+    [
+      T('One agent checks the secrets, another scans the layout.'),
+      TU('toolu_sw_c1', 'Agent', {
+        name: 'checker',
+        description: 'Check the secrets',
+        prompt: 'Check the config files for committed secrets.',
+        subagent_type: 'general-purpose',
+        run_in_background: true,
+      }),
+    ],
+    u(300, 250, 12000, 1700),
+    { stop: null },
+  )
+  const al2 = A.asst(
+    'msg_sw_a2',
+    [
+      TU('toolu_sw_s1', 'Agent', {
+        description: 'Scan the layout',
+        prompt: 'Scan the repository layout for stray config files.',
+        subagent_type: 'Explore',
+      }),
+    ],
+    u(300, 250, 12000, 1700),
+  )
+  A.at(iso(SW(0, 52)))
+  A.result(
+    'toolu_sw_c1',
+    [T('Agent launched in the background')],
+    {
+      status: 'async_launched',
+      agentId: CHECKER,
+      description: 'Check the secrets',
+      resolvedModel: 'haiku',
+      outputFile: `/home/dev/.fixture/tasks/${CHECKER}.output`,
+    },
+    { parent: al1 },
+  )
+  // checker, first piece of work: 0:55 to 3:00, context up to 44,000
+  const C = sub(A, CHECKER, 9)
+  C.t = SW(0, 55)
+  C.user('Check the config files for committed secrets.')
+  step(C, 58, 'msg_sw_c1', [TU('toolu_sw_c1_1', 'Bash', { command: 'grep -rn "key" config/' })], u(1000, 100, 0, 35000))
+  C.adv(60)
+  C.result('toolu_sw_c1_1', '3 matches', { stdout: '3 matches', stderr: '' })
+  step(C, 175, 'msg_sw_c2', [T('Checked: 3 test keys, no real secrets.')], u(300, 150, 36000, 7700))
+  // scanner: 0:56 to 2:20, context 30,000
+  const S = sub(A, swa(9), 10)
+  S.t = SW(0, 56)
+  S.user('Scan the repository layout for stray config files.')
+  step(S, 60, 'msg_sw_s1', [TU('toolu_sw_s1_1', 'Glob', { pattern: '**/*.{env,ini,toml}' })], u(800, 80, 0, 24200))
+  S.adv(30)
+  S.result('toolu_sw_s1_1', '2 files', { numFiles: 2 })
+  step(S, 135, 'msg_sw_s2', [T('Layout: two stray config files in tools/.')], u(200, 100, 25000, 4800))
+  A.at(iso(SW(2, 22)))
+  A.result(
+    'toolu_sw_s1',
+    [T('Layout: two stray config files in tools/.')],
+    completed(S, 'Explore', 'Layout: two stray config files in tools/.'),
+    { parent: al2 },
+  )
+  A.at(iso(SW(2, 25)))
+  A.asst(
+    'msg_sw_a3',
+    [TU('toolu_sw_a3', 'TaskOutput', { task_id: CHECKER, block: true, timeout: 600000 })],
+    u(200, 100, 14000, 800),
+  )
+  A.at(iso(SW(3, 2)))
+  A.result('toolu_sw_a3', 'Checked: 3 test keys, no real secrets.', { task_id: CHECKER, status: 'completed' })
+  // late worker, on its own: 3:08 to 4:50
+  A.at(iso(SW(3, 5)))
+  A.asst(
+    'msg_sw_a4',
+    [
+      TU('toolu_sw_l1', 'Agent', {
+        description: 'Count the env files',
+        prompt: 'Count the environment files and list their names.',
+        subagent_type: 'Explore',
+      }),
+    ],
+    u(200, 200, 15000, 800),
+  )
+  const L = sub(A, swa(10), 11)
+  L.t = SW(3, 8)
+  L.user('Count the environment files and list their names.')
+  step(L, 3 * 60 + 12, 'msg_sw_l1', [TU('toolu_sw_l1_1', 'Glob', { pattern: '**/.env*' })], u(500, 50, 0, 5500))
+  L.adv(40)
+  L.result('toolu_sw_l1_1', '3 files', { numFiles: 3 })
+  step(L, 4 * 60 + 48, 'msg_sw_l2', [T('Three env files: .env.example, .env.test, .env.ci.')], u(100, 80, 6000, 900))
+  A.at(iso(SW(4, 52)))
+  A.result('toolu_sw_l1', [T('Three env files.')], completed(L, 'Explore', 'Three env files: .env.example, .env.test, .env.ci.'))
+  A.at(iso(SW(4, 55)))
+  A.asst('msg_sw_a5', [TU('toolu_sw_a5', 'Bash', { command: 'audit --full config/' })], u(200, 120, 16000, 800))
+  A.at(iso(SW(9, 30)))
+  A.result('toolu_sw_a5', '4 findings', { stdout: '4 findings', stderr: '' })
+  A.at(iso(SW(9, 32)))
+  A.asst(
+    'msg_sw_a6',
+    [
+      TU('toolu_sw_a6', 'SendMessage', {
+        to: 'checker',
+        message: 'The full audit found 4 issues; please check whether any involve secrets.',
+        summary: 'check audit findings',
+      }),
+    ],
+    u(200, 150, 17000, 300),
+  )
+  A.adv(1)
+  A.result('toolu_sw_a6', 'Message sent to checker', { success: true, message: 'Message sent to checker' })
+  // checker, second piece of work, more than five minutes idle: the cache is cold again
+  C.at(iso(SW(9, 36)))
+  C.user(
+    '<teammate-message teammate_id="auditor" summary="check audit findings">\nThe full audit found 4 issues; please check whether any involve secrets.\n</teammate-message>',
+    { origin: 'peer', src: 'system' },
+  )
+  step(C, 9 * 60 + 40, 'msg_sw_c3', [TU('toolu_sw_c3', 'Bash', { command: 'audit --show-secrets config/' })], u(300, 100, 0, 44700))
+  C.adv(30)
+  C.result('toolu_sw_c3', 'none', { stdout: 'none', stderr: '' })
+  step(C, 10 * 60 + 28, 'msg_sw_c4', [T('None of the 4 findings involve secrets.')], u(200, 150, 45000, 1800))
+  A.at(iso(SW(9, 37)))
+  A.asst('msg_sw_a7', [TU('toolu_sw_a7', 'TaskOutput', { task_id: CHECKER, block: true, timeout: 600000 })], u(100, 60, 17500, 400))
+  A.at(iso(SW(10, 32)))
+  A.result('toolu_sw_a7', 'None of the 4 findings involve secrets.', { task_id: CHECKER, status: 'completed' })
+  A.at(iso(SW(10, 36)))
+  A.asst('msg_sw_a8', [T('Audit done: 4 findings, 2 stray config files, no secrets.')], u(200, 300, 18000, 300))
+  // writing the metas: checker and scanner and late worker are depth 2 under auditor
+  bgMeta(A, 'general-purpose', 'Audit the config', 'toolu_sw_02', 'sonnet')
+  bgMeta(C, 'general-purpose', 'Check the secrets', 'toolu_sw_c1', 'haiku', AUDITOR)
+  bgMeta(S, 'Explore', 'Scan the layout', 'toolu_sw_s1', 'haiku', AUDITOR)
+  bgMeta(L, 'Explore', 'Count the env files', 'toolu_sw_l1', 'haiku', AUDITOR)
+
+  // ---- main again: notifications and a second human turn
+  f.at(iso(SW(5, 40)))
+  f.user(note(PLANNER, 'toolu_sw_01', 'Plan the migration', 'Plan written: storage, cache, queries and migrations, in that order.'), {
+    origin: 'task-notification',
+    src: 'system',
+  })
+  f.asst('msg_sw_03', [T('The plan is written: storage, cache, queries, migrations.')], u(100, 250, 7500, 0, 700), { model: OPUS })
+  f.turnEnd(6000, 2)
+  f.at(iso(SW(10, 44)))
+  f.user(note(AUDITOR, 'toolu_sw_02', 'Audit the config', 'Audit done: 4 findings, 2 stray config files, no secrets.'), {
+    origin: 'task-notification',
+    src: 'system',
+  })
+  f.asst('msg_sw_04', [T('The audit found 4 issues and no secrets.')], u(100, 300, 8200, 0, 800), { model: OPUS })
+  f.turnEnd(6000, 2)
+
+  f.at(iso(SW(17, 0)))
+  f.user('ask the auditor to double-check the stray config files')
+  f.asst(
+    'msg_sw_05',
+    [
+      TU('toolu_sw_m1', 'SendMessage', {
+        to: 'auditor',
+        message: 'Please double-check the two stray config files in tools/.',
+        summary: 'double-check stray files',
+      }),
+    ],
+    u(100, 150, 9000, 0, 300),
+    { model: OPUS },
+  )
+  f.result('toolu_sw_m1', 'Message sent to auditor', { success: true, message: 'Message sent to auditor' })
+  // auditor wakes after 6+ minutes idle: cold cache, a short second piece of work
+  A.at(iso(SW(17, 7)))
+  A.user(
+    '<teammate-message teammate_id="team-lead" summary="double-check stray files">\nPlease double-check the two stray config files in tools/.\n</teammate-message>',
+    { origin: 'peer', src: 'system' },
+  )
+  A.at(iso(SW(17, 10)))
+  A.asst('msg_sw_a9', [TU('toolu_sw_a9', 'Read', { file_path: '/home/dev/acme/nested-swarm/tools/app.ini' })], u(300, 100, 0, 18200))
+  A.adv(10)
+  A.result('toolu_sw_a9', '[server]', { type: 'text' })
+  A.at(iso(SW(17, 28)))
+  A.asst('msg_sw_a10', [T('Both stray files are unused; safe to delete.')], u(200, 200, 18500, 300))
+  f.at(iso(SW(17, 8)))
+  f.asst('msg_sw_06', [T('The auditor is re-checking.')], u(100, 100, 9300, 0, 200), { model: OPUS })
+  f.turnEnd(10000, 3)
+  f.at(iso(SW(17, 32)))
+  f.user(note(AUDITOR, 'toolu_sw_02', 'Audit the config', 'Both stray files are unused; safe to delete.'), {
+    origin: 'task-notification',
+    src: 'system',
+  })
+  f.asst('msg_sw_07', [T('Both stray files are unused.')], u(100, 200, 9500, 0, 400), { model: OPUS })
+  f.turnEnd(5000, 2)
+
+  f.at(iso(SW(33, 0)))
+  f.user('summarise what we learned')
+  f.asst(
+    'msg_sw_08',
+    [T('Migration order is set; the audit found no secrets; two stray config files can go.')],
+    u(100, 400, 9900, 0, 800),
+    { model: OPUS },
+  )
+  f.turnEnd(14000, 2)
+}
+
 // ================================================================ live-session registry
 RAW.set(
   'sessions/4242.json',
@@ -1722,6 +2139,13 @@ Conventions
     I(d(22, 1), d(22, 2), aid(22, 1)),
     `outer session, plus inner project directory with a session and 1 agent; cost ${total('22')}`,
   )
+  row(
+    '23',
+    'nested swarm',
+    keyOf('nested-swarm'),
+    I(d(23), PLANNER, AUDITOR, swa(3), swa(4), swa(5), swa(6), swa(7), CHECKER, swa(9), swa(10)),
+    `6 turns (3 human, 3 task-notification) over 33 minutes; planner and auditor (depth 1, background), 8 workers (depth 2), checker has 2 turns; cost ${total('23')}`,
+  )
   L.push(`
 Also: \`claude/sessions/4242.json\` (pid 4242, session ${d(1)}, busy) and \`claude/sessions/4343.json\` (pid 4343, session ${d(3)}, idle).
 Neither pid is expected to be alive. \`startedAt\`/\`updatedAt\` there are epoch milliseconds (assumed).
@@ -1939,6 +2363,17 @@ ${B('21')}
 \`<session>/subagents/\`. A recursive walk finds both sessions; the inner one's project key is the nested directory name.
 
 ${B('22')}
+`)
+  L.push(`### 23 nested swarm
+One main session (claude-opus-5-5) on 2026-09-23, 10:00 to 10:33. Turn 1 starts two background, named agents (\`Agent\` with \`name\`, \`run_in_background\`; sonnet-5-5, depth 1): **planner** \`${PLANNER}\` and **auditor** \`${AUDITOR}\`.
+All files sit flat in \`subagents/\`; depth-2 metas carry \`parentAgentId\` and \`spawnDepth: 2\` and run on claude-haiku-4-5-20251001 (\`prices\`: $1 / $5 / cache read $0.10 per million).
+- planner (0:15 to 5:35, largest context 14,500): four Explore workers in one message (one line per \`Agent\` call, all \`msg_sw_p2\`): W1 \`${swa(3)}\` 0:42-3:30 (context up to 45,000), W2 \`${swa(4)}\` 0:43-2:20 (12,000), W3 \`${swa(5)}\` 0:45-3:40 (55,000, **one compaction**), W4 \`${swa(6)}\` 0:46-1:50 (8,000); then W5 \`${swa(7)}\` on its own, 4:10-5:12 (6,400), more than 10 s after W3 ended (3:38), so it is not part of the swarm. Results reach planner in the order the workers finish (W4, W2, W1, W3).
+- auditor (0:20 to 10:36, largest context 19,000): **checker** \`${CHECKER}\` (named, background, general-purpose; 0:55-3:00, context up to 47,000), scanner \`${swa(9)}\` (plain Explore, 0:56-2:20, 30,000), late worker \`${swa(10)}\` (Explore, 3:08-4:50, 7,000). The auditor waits for the checker with \`TaskOutput\`.
+- Checker's second piece of work: at 9:32 auditor sends a SendMessage; the checker file gets a peer prompt at 9:36, after 6:41 idle, so its first message has no cache read and rewrites the whole 44,700-token context (cache miss). Checker has **2 turns** (spawn, peer) and 1 inbox message.
+- Workers whose largest context exceeds their parent's largest: W1 (+30,500 over planner), W3 (+40,500), checker (+28,000 over auditor), scanner (+11,000). Not: W2, W4, W5, late worker.
+- Each depth-1 agent's end comes back to main as a task-notification turn (planner at 5:40, auditor at 10:44). Turn 4 (human, 17:00) sends a SendMessage to auditor, which wakes after 6:31 idle (cache miss: no cache read, 18,200 written) for a short second piece of work (17:07 to 17:28); its end is a third task-notification turn (17:32). Turn 6 (human, 33:00) closes the session. Main turns in order: human, task-notification (planner), task-notification (auditor), human, task-notification (auditor), human.
+
+${B('23')}
 `)
   return L.join('\n')
 }

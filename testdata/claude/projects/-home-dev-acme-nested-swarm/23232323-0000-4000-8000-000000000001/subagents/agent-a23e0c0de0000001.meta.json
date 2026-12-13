@@ -1,0 +1,7 @@
+{
+  "agentType": "general-purpose",
+  "description": "Plan the migration",
+  "toolUseId": "toolu_sw_01",
+  "spawnDepth": 1,
+  "model": "sonnet"
+}

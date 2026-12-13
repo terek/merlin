@@ -59,7 +59,7 @@ function Loaded({
     if (fromHash) return fromHash
     const b = tree.branches[homeIndex]
     const want = params.get('unit')
-    if (want && b?.model.units.some((u) => u.id === want)) return { kind: 'unit', branch: homeIndex, id: want }
+    if (want && b?.model.unitsById.has(want)) return { kind: 'unit', branch: homeIndex, id: want }
     const p = num(params.get('pin'))
     if (b && p !== null && b.model.cols[p] && !b.model.cols[p].inherited)
       return { kind: 'turn', branch: homeIndex, col: p }

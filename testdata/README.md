@@ -57,6 +57,7 @@ Conventions
 | 20 | pricing edges | `-home-dev-acme-pricing` | `20202020-0000-4000-8000-000000000001` | 1 turn, 4 messages, unpriced model, fast speed, mixed cache writes |
 | 21 | non-transcript files | `-home-dev-acme-misc` | `21212121-0000-4000-8000-000000000001` | 1 turn; notes.jsonl, vercel-plugin/, sessions-index.json, memory/ ignored; cost $0.0105 |
 | 22 | nested project dir | `-home-dev-acme-nest` | `22222222-0000-4000-8000-000000000001`<br>`22222222-0000-4000-8000-000000000002`<br>`a22e0c0de0000001` | outer session, plus inner project directory with a session and 1 agent; cost $0.0246 |
+| 23 | nested swarm | `-home-dev-acme-nested-swarm` | `23232323-0000-4000-8000-000000000001`<br>`a23e0c0de0000001`<br>`a23e0c0de0000002`<br>`a23e0c0de0000003`<br>`a23e0c0de0000004`<br>`a23e0c0de0000005`<br>`a23e0c0de0000006`<br>`a23e0c0de0000007`<br>`a23e0c0de0000008`<br>`a23e0c0de0000009`<br>`a23e0c0de0000010` | 6 turns (3 human, 3 task-notification) over 33 minutes; planner and auditor (depth 1, background), 8 workers (depth 2), checker has 2 turns; cost $0.69033 |
 
 Also: `claude/sessions/4242.json` (pid 4242, session 01010101-0000-4000-8000-000000000001, busy) and `claude/sessions/4343.json` (pid 4343, session 03030303-0000-4000-8000-000000000001, idle).
 Neither pid is expected to be alive. `startedAt`/`updatedAt` there are epoch milliseconds (assumed).
@@ -393,3 +394,58 @@ Project `-home-dev-acme-misc` holds one real session `21212121-0000-4000-8000-00
 - `msg_nest22_a1` (claude-sonnet-5-5): 500 in x $2/M = $0.001 + 20 out x $10/M = $0.0002 + 400 cache-write-5m x $2.5/M = $0.001 = **$0.0022**
 - `msg_nest22_03` (claude-sonnet-5-5): 100 in x $2/M = $0.0002 + 30 out x $10/M = $0.0003 + 2000 cache-read x $0.2/M = $0.0004 + 100 cache-write-1h x $4/M = $0.0004 = **$0.0013**
 - **total 22: $0.0246**
+
+### 23 nested swarm
+One main session (claude-opus-5-5) on 2026-09-23, 10:00 to 10:33. Turn 1 starts two background, named agents (`Agent` with `name`, `run_in_background`; sonnet-5-5, depth 1): **planner** `a23e0c0de0000001` and **auditor** `a23e0c0de0000002`.
+All files sit flat in `subagents/`; depth-2 metas carry `parentAgentId` and `spawnDepth: 2` and run on claude-haiku-4-5-20251001 (`prices`: $1 / $5 / cache read $0.10 per million).
+- planner (0:15 to 5:35, largest context 14,500): four Explore workers in one message (one line per `Agent` call, all `msg_sw_p2`): W1 `a23e0c0de0000003` 0:42-3:30 (context up to 45,000), W2 `a23e0c0de0000004` 0:43-2:20 (12,000), W3 `a23e0c0de0000005` 0:45-3:40 (55,000, **one compaction**), W4 `a23e0c0de0000006` 0:46-1:50 (8,000); then W5 `a23e0c0de0000007` on its own, 4:10-5:12 (6,400), more than 10 s after W3 ended (3:38), so it is not part of the swarm. Results reach planner in the order the workers finish (W4, W2, W1, W3).
+- auditor (0:20 to 10:36, largest context 19,000): **checker** `a23e0c0de0000008` (named, background, general-purpose; 0:55-3:00, context up to 47,000), scanner `a23e0c0de0000009` (plain Explore, 0:56-2:20, 30,000), late worker `a23e0c0de0000010` (Explore, 3:08-4:50, 7,000). The auditor waits for the checker with `TaskOutput`.
+- Checker's second piece of work: at 9:32 auditor sends a SendMessage; the checker file gets a peer prompt at 9:36, after 6:41 idle, so its first message has no cache read and rewrites the whole 44,700-token context (cache miss). Checker has **2 turns** (spawn, peer) and 1 inbox message.
+- Workers whose largest context exceeds their parent's largest: W1 (+30,500 over planner), W3 (+40,500), checker (+28,000 over auditor), scanner (+11,000). Not: W2, W4, W5, late worker.
+- Each depth-1 agent's end comes back to main as a task-notification turn (planner at 5:40, auditor at 10:44). Turn 4 (human, 17:00) sends a SendMessage to auditor, which wakes after 6:31 idle (cache miss: no cache read, 18,200 written) for a short second piece of work (17:07 to 17:28); its end is a third task-notification turn (17:32). Turn 6 (human, 33:00) closes the session. Main turns in order: human, task-notification (planner), task-notification (auditor), human, task-notification (auditor), human.
+
+- `msg_sw_01` (claude-opus-5-5): 1000 in x $4/M = $0.004 + 300 out x $20/M = $0.006 + 6000 cache-write-1h x $8/M = $0.048 = **$0.058**
+- `msg_sw_02` (claude-opus-5-5): 100 in x $4/M = $0.0004 + 150 out x $20/M = $0.003 + 7000 cache-read x $0.2/M = $0.0014 + 500 cache-write-1h x $8/M = $0.004 = **$0.0088**
+- `msg_sw_p1` (claude-sonnet-5-5): 500 in x $2/M = $0.001 + 60 out x $10/M = $0.0006 + 7500 cache-write-5m x $2.5/M = $0.01875 = **$0.02035**
+- `msg_sw_p2` (claude-sonnet-5-5): 300 in x $2/M = $0.0006 + 300 out x $10/M = $0.003 + 8000 cache-read x $0.2/M = $0.0016 + 1700 cache-write-5m x $2.5/M = $0.00425 = **$0.00945**
+- `msg_sw_w1_1` (claude-haiku-4-5-20251001): 1000 in x $1/M = $0.001 + 100 out x $5/M = $0.0005 + 39000 cache-write-5m x $1.25/M = $0.04875 = **$0.05025**
+- `msg_sw_w1_2` (claude-haiku-4-5-20251001): 200 in x $1/M = $0.0002 + 80 out x $5/M = $0.0004 + 40000 cache-read x $0.1/M = $0.004 + 2800 cache-write-5m x $1.25/M = $0.0035 = **$0.0081**
+- `msg_sw_w1_3` (claude-haiku-4-5-20251001): 200 in x $1/M = $0.0002 + 150 out x $5/M = $0.00075 + 43000 cache-read x $0.1/M = $0.0043 + 1800 cache-write-5m x $1.25/M = $0.00225 = **$0.0075**
+- `msg_sw_w2_1` (claude-haiku-4-5-20251001): 500 in x $1/M = $0.0005 + 50 out x $5/M = $0.00025 + 7500 cache-write-5m x $1.25/M = $0.009375 = **$0.010125**
+- `msg_sw_w2_2` (claude-haiku-4-5-20251001): 200 in x $1/M = $0.0002 + 100 out x $5/M = $0.0005 + 8000 cache-read x $0.1/M = $0.0008 + 3800 cache-write-5m x $1.25/M = $0.00475 = **$0.00625**
+- `msg_sw_w3_1` (claude-haiku-4-5-20251001): 1000 in x $1/M = $0.001 + 100 out x $5/M = $0.0005 + 44000 cache-write-5m x $1.25/M = $0.055 = **$0.0565**
+- `msg_sw_w3_2` (claude-haiku-4-5-20251001): 300 in x $1/M = $0.0003 + 80 out x $5/M = $0.0004 + 45000 cache-read x $0.1/M = $0.0045 + 4700 cache-write-5m x $1.25/M = $0.005875 = **$0.011075**
+- `msg_sw_w3_3` (claude-haiku-4-5-20251001): 200 in x $1/M = $0.0002 + 60 out x $5/M = $0.0003 + 50000 cache-read x $0.1/M = $0.005 + 4800 cache-write-5m x $1.25/M = $0.006 = **$0.0115**
+- `msg_sw_w3_4` (claude-haiku-4-5-20251001): 300 in x $1/M = $0.0003 + 200 out x $5/M = $0.001 + 8700 cache-write-5m x $1.25/M = $0.010875 = **$0.012175**
+- `msg_sw_w4_1` (claude-haiku-4-5-20251001): 500 in x $1/M = $0.0005 + 40 out x $5/M = $0.0002 + 5500 cache-write-5m x $1.25/M = $0.006875 = **$0.007575**
+- `msg_sw_w4_2` (claude-haiku-4-5-20251001): 100 in x $1/M = $0.0001 + 60 out x $5/M = $0.0003 + 6000 cache-read x $0.1/M = $0.0006 + 1900 cache-write-5m x $1.25/M = $0.002375 = **$0.003375**
+- `msg_sw_p3` (claude-sonnet-5-5): 500 in x $2/M = $0.001 + 200 out x $10/M = $0.002 + 10000 cache-read x $0.2/M = $0.002 + 2000 cache-write-5m x $2.5/M = $0.005 = **$0.010**
+- `msg_sw_w5_1` (claude-haiku-4-5-20251001): 400 in x $1/M = $0.0004 + 60 out x $5/M = $0.0003 + 5600 cache-write-5m x $1.25/M = $0.007 = **$0.0077**
+- `msg_sw_w5_2` (claude-haiku-4-5-20251001): 100 in x $1/M = $0.0001 + 100 out x $5/M = $0.0005 + 6000 cache-read x $0.1/M = $0.0006 + 300 cache-write-5m x $1.25/M = $0.000375 = **$0.001575**
+- `msg_sw_p4` (claude-sonnet-5-5): 300 in x $2/M = $0.0006 + 400 out x $10/M = $0.004 + 12500 cache-read x $0.2/M = $0.0025 + 700 cache-write-5m x $2.5/M = $0.00175 = **$0.00885**
+- `msg_sw_p5` (claude-sonnet-5-5): 300 in x $2/M = $0.0006 + 150 out x $10/M = $0.0015 + 13500 cache-read x $0.2/M = $0.0027 + 700 cache-write-5m x $2.5/M = $0.00175 = **$0.00655**
+- `msg_sw_a1` (claude-sonnet-5-5): 500 in x $2/M = $0.001 + 60 out x $10/M = $0.0006 + 11500 cache-write-5m x $2.5/M = $0.02875 = **$0.03035**
+- `msg_sw_a2` (claude-sonnet-5-5): 300 in x $2/M = $0.0006 + 250 out x $10/M = $0.0025 + 12000 cache-read x $0.2/M = $0.0024 + 1700 cache-write-5m x $2.5/M = $0.00425 = **$0.00975**
+- `msg_sw_c1` (claude-haiku-4-5-20251001): 1000 in x $1/M = $0.001 + 100 out x $5/M = $0.0005 + 35000 cache-write-5m x $1.25/M = $0.04375 = **$0.04525**
+- `msg_sw_c2` (claude-haiku-4-5-20251001): 300 in x $1/M = $0.0003 + 150 out x $5/M = $0.00075 + 36000 cache-read x $0.1/M = $0.0036 + 7700 cache-write-5m x $1.25/M = $0.009625 = **$0.014275**
+- `msg_sw_s1` (claude-haiku-4-5-20251001): 800 in x $1/M = $0.0008 + 80 out x $5/M = $0.0004 + 24200 cache-write-5m x $1.25/M = $0.03025 = **$0.03145**
+- `msg_sw_s2` (claude-haiku-4-5-20251001): 200 in x $1/M = $0.0002 + 100 out x $5/M = $0.0005 + 25000 cache-read x $0.1/M = $0.0025 + 4800 cache-write-5m x $1.25/M = $0.006 = **$0.0092**
+- `msg_sw_a3` (claude-sonnet-5-5): 200 in x $2/M = $0.0004 + 100 out x $10/M = $0.001 + 14000 cache-read x $0.2/M = $0.0028 + 800 cache-write-5m x $2.5/M = $0.002 = **$0.0062**
+- `msg_sw_a4` (claude-sonnet-5-5): 200 in x $2/M = $0.0004 + 200 out x $10/M = $0.002 + 15000 cache-read x $0.2/M = $0.003 + 800 cache-write-5m x $2.5/M = $0.002 = **$0.0074**
+- `msg_sw_l1` (claude-haiku-4-5-20251001): 500 in x $1/M = $0.0005 + 50 out x $5/M = $0.00025 + 5500 cache-write-5m x $1.25/M = $0.006875 = **$0.007625**
+- `msg_sw_l2` (claude-haiku-4-5-20251001): 100 in x $1/M = $0.0001 + 80 out x $5/M = $0.0004 + 6000 cache-read x $0.1/M = $0.0006 + 900 cache-write-5m x $1.25/M = $0.001125 = **$0.002225**
+- `msg_sw_a5` (claude-sonnet-5-5): 200 in x $2/M = $0.0004 + 120 out x $10/M = $0.0012 + 16000 cache-read x $0.2/M = $0.0032 + 800 cache-write-5m x $2.5/M = $0.002 = **$0.0068**
+- `msg_sw_a6` (claude-sonnet-5-5): 200 in x $2/M = $0.0004 + 150 out x $10/M = $0.0015 + 17000 cache-read x $0.2/M = $0.0034 + 300 cache-write-5m x $2.5/M = $0.00075 = **$0.00605**
+- `msg_sw_c3` (claude-haiku-4-5-20251001): 300 in x $1/M = $0.0003 + 100 out x $5/M = $0.0005 + 44700 cache-write-5m x $1.25/M = $0.055875 = **$0.056675**
+- `msg_sw_c4` (claude-haiku-4-5-20251001): 200 in x $1/M = $0.0002 + 150 out x $5/M = $0.00075 + 45000 cache-read x $0.1/M = $0.0045 + 1800 cache-write-5m x $1.25/M = $0.00225 = **$0.0077**
+- `msg_sw_a7` (claude-sonnet-5-5): 100 in x $2/M = $0.0002 + 60 out x $10/M = $0.0006 + 17500 cache-read x $0.2/M = $0.0035 + 400 cache-write-5m x $2.5/M = $0.001 = **$0.0053**
+- `msg_sw_a8` (claude-sonnet-5-5): 200 in x $2/M = $0.0004 + 300 out x $10/M = $0.003 + 18000 cache-read x $0.2/M = $0.0036 + 300 cache-write-5m x $2.5/M = $0.00075 = **$0.00775**
+- `msg_sw_03` (claude-opus-5-5): 100 in x $4/M = $0.0004 + 250 out x $20/M = $0.005 + 7500 cache-read x $0.2/M = $0.0015 + 700 cache-write-1h x $8/M = $0.0056 = **$0.0125**
+- `msg_sw_04` (claude-opus-5-5): 100 in x $4/M = $0.0004 + 300 out x $20/M = $0.006 + 8200 cache-read x $0.2/M = $0.00164 + 800 cache-write-1h x $8/M = $0.0064 = **$0.01444**
+- `msg_sw_05` (claude-opus-5-5): 100 in x $4/M = $0.0004 + 150 out x $20/M = $0.003 + 9000 cache-read x $0.2/M = $0.0018 + 300 cache-write-1h x $8/M = $0.0024 = **$0.0076**
+- `msg_sw_a9` (claude-sonnet-5-5): 300 in x $2/M = $0.0006 + 100 out x $10/M = $0.001 + 18200 cache-write-5m x $2.5/M = $0.0455 = **$0.0471**
+- `msg_sw_a10` (claude-sonnet-5-5): 200 in x $2/M = $0.0004 + 200 out x $10/M = $0.002 + 18500 cache-read x $0.2/M = $0.0037 + 300 cache-write-5m x $2.5/M = $0.00075 = **$0.00685**
+- `msg_sw_06` (claude-opus-5-5): 100 in x $4/M = $0.0004 + 100 out x $20/M = $0.002 + 9300 cache-read x $0.2/M = $0.00186 + 200 cache-write-1h x $8/M = $0.0016 = **$0.00586**
+- `msg_sw_07` (claude-opus-5-5): 100 in x $4/M = $0.0004 + 200 out x $20/M = $0.004 + 9500 cache-read x $0.2/M = $0.0019 + 400 cache-write-1h x $8/M = $0.0032 = **$0.0095**
+- `msg_sw_08` (claude-opus-5-5): 100 in x $4/M = $0.0004 + 400 out x $20/M = $0.008 + 9900 cache-read x $0.2/M = $0.00198 + 800 cache-write-1h x $8/M = $0.0064 = **$0.01678**
+- **total 23: $0.69033**

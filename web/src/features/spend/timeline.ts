@@ -1,9 +1,9 @@
 // The spend graph's time view: the tree on one wall-clock axis, with a lane for each session's main
-// agent and one for each agent it launched.
+// agent and one for each agent anything launched, at any depth.
 //
 //   a lane    the context of every call its agent made (the area), and what the lane spent (the bars
-//             under it): its agent's calls, its agent's own sub-agents' calls, and for a main lane
-//             the compaction calls
+//             under it): its agent's own calls, and for a main lane the compaction calls (a workflow's
+//             agents are inside the lane of the run)
 //   the axis  wall-clock time, with every stretch longer than GAP_MS in which nothing ran squeezed
 //             into a fixed-width break
 //
@@ -22,6 +22,8 @@ import {
   HOLD_MS,
   type KindKey,
   newBucket,
+  ownerOf,
+  parentOwnerOf,
   promptTokens,
   type Reread,
   type Unit,
@@ -78,7 +80,10 @@ export interface Point {
   tokens: number
 }
 
-/** The context of one agent: the lane's own (drawn as the area), or one of its sub-agents (a thin line). */
+/**
+ * The context of one agent: the lane's own (drawn as the area), or an agent folded into the lane (a
+ * thin line: the agents of a workflow run, the members of a collapsed swarm).
+ */
 export interface Series {
   agentId: string
   own: boolean
@@ -154,6 +159,11 @@ export interface Lane {
   main: boolean
   /** The agent of an agent lane. */
   agent?: Agent
+  /**
+   * Key of the lane of the agent that launched this one, when that was an agent and not the main
+   * session: the lane sits in a row below that one, and its first spine starts there.
+   */
+  parentKey?: string
   /** Its colour and its look: an addressable agent keeps a lane of its own. */
   kind: KindKey | 'main' | 'job'
   title: string
@@ -195,7 +205,7 @@ export interface Timeline {
 export const axisSpans = (tl: Pick<Timeline, 'spans' | 'wait'>): [number, number][] =>
   tl.wait === undefined ? tl.spans : [...tl.spans, [tl.wait, tl.wait]]
 
-/** Everything that ran, as lanes: per branch its main lane, then its agents' lanes in launch order. */
+/** Everything that ran, as lanes: per branch its main lane, then a lane for every agent, at any depth, in launch order. */
 export function buildTimeline(tree: Tree, prices?: Prices): Timeline {
   const lanes: Lane[] = []
   const spans: [number, number][] = []
@@ -214,25 +224,37 @@ export function buildTimeline(tree: Tree, prices?: Prices): Timeline {
     const since = turns.length ? turns[0].t0 : Number.NEGATIVE_INFINITY
     const main = mkLane(`${b.index}/main`, b.index, true, undefined, 'main', b.title)
     main.turns = turns
-    const byRoot = new Map<string, Lane>()
+    const byOwner = new Map<string, Lane>()
     const agentLanes: Lane[] = []
     for (const r of m.rows) {
       const lane = mkLane(`${b.index}/${r.agent.id}`, b.index, false, r.agent, agentSeries(r.agent), '')
       lane.units = r.units
       lane.usd = 0
-      byRoot.set(r.agent.id, lane)
+      byOwner.set(r.agent.id, lane)
       agentLanes.push(lane)
     }
-    const rootOf = (a: Agent): Agent => {
-      const seen = new Set<string>()
-      let cur = a
-      while (cur.parentAgentId !== null && !seen.has(cur.id)) {
-        seen.add(cur.id)
-        const p = m.agentsById.get(cur.parentAgentId)
-        if (!p) break
-        cur = p
+    // an agent another agent launched hangs under its launcher's lane (the nearest one that has a lane)
+    for (const r of m.rows) {
+      const seen = new Set([r.agent.id])
+      for (let p = r.parent; p && !seen.has(p.id); p = parentOwnerOf(p, m.agentsById)) {
+        seen.add(p.id)
+        const parent = byOwner.get(p.id)
+        if (parent) {
+          const lane = byOwner.get(r.agent.id)
+          if (lane) lane.parentKey = parent.key
+          break
+        }
       }
-      return cur
+    }
+    // the lane a call is drawn on: the one of its agent (a compaction call's and a workflow agent's: the agent that owns them)
+    const ownerCache = new Map<string, Agent>()
+    const ownerOfAgent = (a: Agent) => {
+      let o = ownerCache.get(a.id)
+      if (!o) {
+        o = ownerOf(a, m.agentsById)
+        ownerCache.set(a.id, o)
+      }
+      return o
     }
 
     const messages = b.detail.digest.messages ?? []
@@ -247,9 +269,9 @@ export function buildTimeline(tree: Tree, prices?: Prices): Timeline {
       const t = ms(msg.at)
       if (!Number.isFinite(t) || t < since) continue
       const a = msg.agentId ? m.agentsById.get(msg.agentId) : undefined
-      const root = a ? rootOf(a) : undefined
-      const toMain = !a || !root || (root === a && a.kind === 'compact')
-      const lane = toMain ? main : byRoot.get(root.id)
+      const owner = a ? ownerOfAgent(a) : undefined
+      const toMain = !a || !owner || (owner === a && a.kind === 'compact')
+      const lane = toMain ? main : byOwner.get(owner.id)
       if (!lane) continue
       const bucket = newBucket()
       addMessage(bucket, msg, fits.get(fitKey(msg)) ?? { input: 0, read: 0 }, prev)
@@ -264,15 +286,18 @@ export function buildTimeline(tree: Tree, prices?: Prices): Timeline {
       })
       lane.usd += msg.usd
       spans.push([t, t])
-      // the context: the main agent's own calls, and every agent's on the lane it belongs to
+      // the context: the main agent's own calls, and every agent's on the lane it belongs to; a
+      // compaction call is no context of its own (the compaction is a mark on its agent's lane)
       if (tokens <= 0 || (toMain && msg.agentId)) continue
-      let s = series.get(key)
-      if (!s) {
-        s = { agentId: key, own: toMain || a === root, points: [] }
-        series.set(key, s)
-        lane.series.push(s)
+      if (a?.kind !== 'compact') {
+        let s = series.get(key)
+        if (!s) {
+          s = { agentId: key, own: toMain || a === owner, points: [] }
+          series.set(key, s)
+          lane.series.push(s)
+        }
+        s.points.push({ t, tokens })
       }
-      s.points.push({ t, tokens })
       for (const r of bucket.rereads) lane.misses.push({ t, tokens, reread: r })
     }
 
@@ -282,7 +307,7 @@ export function buildTimeline(tree: Tree, prices?: Prices): Timeline {
     }
     for (const a of m.agentsById.values()) {
       if (a.kind === 'compact') continue
-      const lane = byRoot.get(rootOf(a).id)
+      const lane = byOwner.get(ownerOfAgent(a).id)
       if (!lane) continue
       for (const c of a.compactions ?? []) {
         const t = ms(c.at)
@@ -329,7 +354,7 @@ export function buildTimeline(tree: Tree, prices?: Prices): Timeline {
     const end = ends.length ? Math.max(...ends) : Number.NaN
     const keyOf = (id: string | undefined) => {
       const a = id ? m.agentsById.get(id) : undefined
-      return (a && byRoot.get(rootOf(a).id)?.key) || main.key
+      return (a && byOwner.get(ownerOfAgent(a).id)?.key) || main.key
     }
     const jobLanes = (b.detail.digest.jobs ?? []).flatMap((j) => {
       const lane = jobLane(b.index, j, end, keyOf, (id) => m.agentsById.get(id), since)
@@ -341,6 +366,36 @@ export function buildTimeline(tree: Tree, prices?: Prices): Timeline {
     lanes.push(main, ...kept, ...jobLanes)
   }
   return withBounds(lanes, spans)
+}
+
+/**
+ * What each agent lane and everything launched below it (by `parentKey`) spent, and how many agents
+ * hang below it, by lane key: a lane's own `usd` is only its own calls. A lane with no sub-agent has
+ * its own spend and none.
+ */
+export function subtreeTotals(lanes: readonly Lane[]): Map<string, { usd: number; agents: number }> {
+  const kids = new Map<string, Lane[]>()
+  for (const l of lanes) if (l.parentKey) kids.set(l.parentKey, [...(kids.get(l.parentKey) ?? []), l])
+  const out = new Map<string, { usd: number; agents: number }>()
+  const walk = (l: Lane, path: Set<string>): { usd: number; agents: number } => {
+    const hit = out.get(l.key)
+    if (hit) return hit
+    path.add(l.key)
+    let usd = l.usd
+    let agents = 0
+    for (const k of kids.get(l.key) ?? []) {
+      if (path.has(k.key)) continue
+      const t = walk(k, path)
+      usd += t.usd
+      agents += 1 + t.agents
+    }
+    path.delete(l.key)
+    const t = { usd, agents }
+    out.set(l.key, t)
+    return t
+  }
+  for (const l of lanes) if (!l.main && !l.job) walk(l, new Set())
+  return out
 }
 
 /**
@@ -1171,9 +1226,14 @@ export interface Row {
 }
 
 /**
- * The rows, in order: per branch its main lane, then its agents, each in the first row where it does
- * not come within `gapPx` of another. An agent takes its row for its whole life, so an addressable
- * agent keeps its row over the pauses between its pieces of work.
+ * The rows, in order: per branch its main lane, then its agents, then its background jobs. The agents
+ * are taken depth first, in launch order: an agent, then everything it launched (each of those with
+ * what it launched in turn), then the next agent. Each goes into the first row below its launcher's
+ * row (below the main row, for one the main session launched) where it does not come within `gapPx`
+ * of another lane, a new row when there is none: cousins with disjoint lives share rows, and a line
+ * from a launcher to what it launched always goes down. An agent takes its row for its whole life, so
+ * an addressable agent keeps its row over the pauses between its pieces of work. The lane of a
+ * collapsed swarm stands in for its members as launcher too.
  */
 export function packLanes(lanes: readonly Lane[], x: (t: number) => number, gapPx = 6): Row[] {
   const rows: Row[] = []
@@ -1184,18 +1244,53 @@ export function packLanes(lanes: readonly Lane[], x: (t: number) => number, gapP
     // agents first, then the branch's background jobs, which share rows of their own
     for (const jobs of [false, true]) {
       const rest = mine.filter((l) => !l.main && (l.kind === 'job') === jobs).sort((a, b) => a.t0 - b.t0)
-      const packed: { row: Row; end: number }[] = []
+      const packed: Row[] = []
+      const rowOf = new Map<Lane, number>()
+      const standIn = new Map<string, Lane>()
       for (const l of rest) {
+        standIn.set(l.key, l)
+        if (l.swarm?.collapsed) for (const k of l.swarm.keys) standIn.set(k, l)
+      }
+      const launcher = (l: Lane) => {
+        const p = !jobs && l.parentKey ? standIn.get(l.parentKey) : undefined
+        return p === l ? undefined : p
+      }
+      // depth first: a lane, then what it launched
+      const kids = new Map<Lane, Lane[]>()
+      const top: Lane[] = []
+      for (const l of rest) {
+        const p = launcher(l)
+        if (p) kids.set(p, [...(kids.get(p) ?? []), l])
+        else top.push(l)
+      }
+      const order: Lane[] = []
+      const seen = new Set<Lane>()
+      const visit = (l: Lane) => {
+        if (seen.has(l)) return
+        seen.add(l)
+        order.push(l)
+        for (const k of kids.get(l) ?? []) visit(k)
+      }
+      for (const l of top) visit(l)
+      // lanes that launch each other in a circle have no start: they go as they come
+      for (const l of rest) visit(l)
+      for (const l of order) {
         const a = x(l.t0)
-        const slot = packed.find((p) => p.end + gapPx <= a)
-        if (slot) {
-          slot.row.lanes.push(l)
-          slot.end = x(l.t1)
-        } else {
+        const b = x(l.t1)
+        const p = launcher(l)
+        const below = p && rowOf.has(p) ? (rowOf.get(p) ?? -1) + 1 : 0
+        let at = -1
+        for (let i = below; i < packed.length && at < 0; i++) {
+          if (packed[i].lanes.every((o) => x(o.t1) + gapPx <= a || b + gapPx <= x(o.t0))) at = i
+        }
+        if (at >= 0) packed[at].lanes.push(l)
+        else {
+          at = packed.length
           const row: Row = { lanes: [l], branch: br, main: false, ...(jobs ? { job: true } : {}) }
-          packed.push({ row, end: x(l.t1) })
+          packed.push(row)
           rows.push(row)
         }
+        rowOf.set(l, at)
       }
     }
   }
@@ -1211,7 +1306,7 @@ export const SWARM_GAP_MS = 10_000
 
 /** One swarm of the full timeline: its agents' lanes, found by `findSwarms`. */
 export interface Swarm {
-  /** Stable: the branch, the sender, the turn of launch and the first agent. */
+  /** Stable: the branch, the sender, where it launched them (a turn, or a piece of an agent's work) and the first agent. */
   id: string
   keys: string[]
 }
@@ -1219,6 +1314,8 @@ export interface Swarm {
 /** What a lane knows of the swarm it belongs to, or stands for. */
 export interface SwarmInfo {
   id: string
+  /** The keys of the lanes of its agents (those of the window, when it cuts some away). */
+  keys: string[]
   /** The lane stands for the whole swarm (otherwise it is one agent of an expanded one). */
   collapsed: boolean
   /** The first agent of an expanded swarm: it carries the collapse chip. */
@@ -1234,6 +1331,10 @@ export interface SwarmInfo {
   envelope: Point[]
 }
 
+/**
+ * An agent that did one piece of work and was never woken: a sub-agent (not addressable, not a fork,
+ * not a workflow), of any depth, with the time of its life known.
+ */
 const isOneShot = (l: Lane) =>
   !l.main &&
   l.agent?.kind === 'subagent' &&
@@ -1244,16 +1345,29 @@ const isOneShot = (l: Lane) =>
   Number.isFinite(l.t1)
 
 /**
+ * Where a one-shot agent was launched, as the key its swarm is found by: for one the main session (or
+ * a named sender on the main row) launched, the sender and the turn of the main row; for one another
+ * agent launched, that agent's piece of work that was running (its unit).
+ */
+const launchKey = (l: Lane): string => {
+  const u = l.units[0]
+  return u.parent
+    ? `${l.branch}/${u.parentUnit?.id ?? `${u.parent.id}#1`}`
+    : `${l.branch}/${u.from ?? 'main'}/${u.launch}`
+}
+
+/**
  * The swarms of a timeline's lanes: at least `min` one-shot agents (sub-agents: not addressable, not a
- * fork, not a workflow) launched by the same sender in the same turn of the main row, whose lives overlap
- * or come within `gapMs` of one another (a chain: each joins what it overlaps). Find them on the whole
- * timeline, before a window cuts it, so that a swarm keeps its id.
+ * fork, not a workflow) launched by the same sender in the same piece of the sender's work (for the
+ * main agent: the same turn of the main row; for an agent: the same piece of work of its own), whose
+ * lives overlap or come within `gapMs` of one another (a chain: each joins what it overlaps). Find
+ * them on the whole timeline, before a window cuts it, so that a swarm keeps its id.
  */
 export function findSwarms(lanes: readonly Lane[], min = SWARM_MIN, gapMs = SWARM_GAP_MS): Swarm[] {
   const groups = new Map<string, Lane[]>()
   for (const l of lanes) {
     if (!isOneShot(l)) continue
-    const key = `${l.branch}/${l.units[0].from ?? 'main'}/${l.units[0].launch}`
+    const key = launchKey(l)
     groups.set(key, [...(groups.get(key) ?? []), l])
   }
   const out: Swarm[] = []
@@ -1289,6 +1403,7 @@ function summarize(id: string, members: readonly Lane[], collapsed: boolean, fir
   const labels = new Set(models.map(modelLabel))
   return {
     id,
+    keys: members.map((l) => l.key),
     collapsed,
     first,
     count,
@@ -1335,6 +1450,7 @@ export function mergeSwarm(id: string, members: readonly Lane[]): Lane {
   const types = info.types
   const lane = mkLane(`${members[0].branch}/swarm:${id}`, members[0].branch, false, undefined, 'subagent', '')
   lane.title = types.length === 1 ? `${info.count} × ${types[0][0]}` : `${info.count} agents`
+  lane.parentKey = members[0].parentKey
   lane.units = units
   lane.calls = calls
   lane.model = info.models.length === 1 ? info.models[0] : mainModel(calls)

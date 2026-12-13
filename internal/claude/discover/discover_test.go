@@ -41,6 +41,7 @@ func TestScanFixtures(t *testing.T) {
 		{p + "multi-line", u("02", v1), true, nil},
 		{p + "nest", u("22", v1), true, nil},
 		{p + "nest", u("22", "000000000002"), true, []string{"a22e0c0de0000001"}}, // inner project dir
+		{p + "nested-swarm", u("23", v1), true, []string{"a23e0c0de0000001", "a23e0c0de0000002", "a23e0c0de0000003", "a23e0c0de0000004", "a23e0c0de0000005", "a23e0c0de0000006", "a23e0c0de0000007", "a23e0c0de0000008", "a23e0c0de0000009", "a23e0c0de0000010"}},
 		{p + "orphan", u("12", v1), false, []string{"a12e0c0de0000001", "a1b2c3d", "acompact-12e0c0de"}},
 		{p + "plain", u("01", v1), true, nil},
 		{p + "pricing", u("20", v1), true, nil},

@@ -118,7 +118,11 @@ describe('resolveTarget', () => {
   const trunk = detail({
     id: 'trunk',
     turns: 4,
-    agents: [agent('sub', 1), agent('kid', 1, { parentAgentId: 'sub', depth: 2 })],
+    agents: [
+      agent('sub', 1),
+      agent('kid', 1, { parentAgentId: 'sub', depth: 2 }),
+      agent('grand', 1, { parentAgentId: 'kid', depth: 3 }),
+    ],
   })
   const fork = detail({
     id: 'fork',
@@ -139,14 +143,23 @@ describe('resolveTarget', () => {
   test('a compaction selects its turn', () => {
     expect(resolveTarget(tree, home, { kind: 'compaction', index: 0 })).toEqual({ kind: 'turn', branch: home, col: 3 })
   })
-  test('an agent selects its piece of work, a nested one that of the agent it is inside', () => {
-    for (const id of ['sub', 'kid']) {
+  test('an agent selects its own piece of work, whatever its depth', () => {
+    for (const id of ['sub', 'kid', 'grand']) {
       const r = resolveTarget(tree, home, { kind: 'agent', id })
       expect(r?.kind).toBe('unit')
       expect(r?.branch).toBe(top)
-      const unit = r?.kind === 'unit' ? tree.branches[top].model.units.find((u) => u.id === r.id) : undefined
-      expect(unit?.agent.id).toBe('sub')
+      const unit = r?.kind === 'unit' ? tree.branches[top].model.unitsById.get(r.id) : undefined
+      expect(unit?.agent.id).toBe(id)
     }
+  })
+  test('a nested agent’s piece of work is its own, outside the pieces the session launched', () => {
+    const m = tree.branches[top].model
+    expect(m.units.map((u) => u.agent.id)).toEqual(['sub'])
+    expect(m.nestedUnits.map((u) => [u.agent.id, u.parent?.id])).toEqual([
+      ['kid', 'sub'],
+      ['grand', 'kid'],
+    ])
+    expect(m.cols.flatMap((c) => [...c.launched, ...c.arrived]).every((u) => u.agent.id === 'sub')).toBe(true)
   })
   test('anything not in the tree is null', () => {
     expect(resolveTarget(tree, home, { kind: 'turn', index: 9 })).toBeNull()
@@ -177,12 +190,17 @@ describe('jobLaunchTurn', () => {
 })
 
 describe('anchorTurn', () => {
-  const t = buildTree([detail({ id: 'trunk', turns: 4, agents: [agent('sub', 1)] })])
+  const t = buildTree([
+    detail({ id: 'trunk', turns: 4, agents: [agent('sub', 1), agent('kid', 1, { parentAgentId: 'sub', depth: 2 })] }),
+  ])
   test('a turn is its own anchor, an agent anchors on the turn that launched it', () => {
     expect(anchorTurn(t, { kind: 'turn', branch: 0, col: 2 })).toEqual({ branch: 0, col: 2 })
     expect(anchorTurn(t, { kind: 'turn', branch: 0, col: 9 })).toBeNull()
     const u = t.branches[0].model.units[0]
     expect(anchorTurn(t, { kind: 'unit', branch: 0, id: u.id })).toEqual({ branch: 0, col: u.launch })
+    // a nested agent's work anchors on the turn it was launched in
+    const kid = t.branches[0].model.nestedUnits[0]
+    expect(anchorTurn(t, { kind: 'unit', branch: 0, id: kid.id })).toEqual({ branch: 0, col: kid.launch })
   })
   test('nothing, or something not in the tree, has none', () => {
     expect(anchorTurn(t, null)).toBeNull()

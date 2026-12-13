@@ -121,7 +121,7 @@ export interface Exchange {
 }
 
 /** Who sent the message that set an agent working again. */
-function senderOf(origin: TurnOrigin, inbox: readonly InboxMessage[]): string {
+function senderOf(origin: TurnOrigin, inbox: readonly InboxMessage[], launcher: string): string {
   const named = inbox.find((m) => m.from)?.from
   if (named) return named
   switch (origin) {
@@ -133,7 +133,7 @@ function senderOf(origin: TurnOrigin, inbox: readonly InboxMessage[]): string {
     case 'scheduled':
       return 'a wake-up'
     default:
-      return 'the main agent'
+      return launcher
   }
 }
 
@@ -157,15 +157,16 @@ export function openTurn(agent: Agent, startMs: number, ordinal: number): number
 /**
  * The exchange between the main agent and an agent, oldest first: for each of the agent's turns the request
  * and the response. `open` marks the one pinned. An agent whose digest has no turns is one request and one
- * response, from its prompt and its final text.
+ * response, from its prompt and its final text. `launcher` names who sent its task: the main agent, or the agent
+ * that launched it.
  */
-export function agentThread(agent: Agent, openIndex: number): Exchange[] {
+export function agentThread(agent: Agent, openIndex: number, launcher = 'the main agent'): Exchange[] {
   const turns = agent.turns ?? []
   if (turns.length === 0) {
     return [
       {
         index: 0,
-        from: 'the main agent',
+        from: launcher,
         requestAt: agent.startedAt,
         responseAt: agent.endedAt,
         request: agent.prompt ?? '',
@@ -184,7 +185,7 @@ export function agentThread(agent: Agent, openIndex: number): Exchange[] {
     const typed = t.prompt ? unwrapMachineText(t.prompt).body : ''
     return {
       index: i,
-      from: first ? 'the main agent' : senderOf(t.origin, inbox),
+      from: first ? launcher : senderOf(t.origin, inbox, launcher),
       requestAt: t.startedAt,
       responseAt: t.endedAt,
       request: i === 0 ? (t.prompt ?? agent.prompt ?? '') : typed,

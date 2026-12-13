@@ -240,10 +240,14 @@ function TurnReadout({
             )}
             {u.agent.model && <ModelName name={u.agent.model} className="text-meta text-faint" />}
             <span className="text-muted">
-              launched in turn {u.launch}
-              {u.returned
-                ? `, ${u.reports.length > 1 ? 'reports' : 'report'} in ${turnList(u.reports)}`
-                : ', no report'}
+              launched {u.parent ? `by ${agentLabel(u.parent)} ` : ''}in turn {u.launch}
+              {u.parent
+                ? u.returned
+                  ? ', report to it'
+                  : ', no report'
+                : u.returned
+                  ? `, ${u.reports.length > 1 ? 'reports' : 'report'} in ${turnList(u.reports)}`
+                  : ', no report'}
               {u.nested.length > 0 &&
                 `, ${plural(u.nested.length, 'sub-agent')} of its own (${u.nested.some((x) => x.unrecorded) ? '≥' : ''}${formatMoney(u.nestedUSD)})`}
             </span>
@@ -406,7 +410,7 @@ export function SpendGraph({
   const shown = cur ?? (valid(anchor) ? anchor : undefined)
   const unitOf = (r: UnitRef | null) => {
     const branch = r ? branches[r.branch] : undefined
-    const unit = branch?.model.units.find((u) => u.id === r?.id)
+    const unit = r ? branch?.model.unitsById.get(r.id) : undefined
     return branch && unit ? { branch, unit } : undefined
   }
   const shownUnit = unitOf(hoverUnit) ?? (cur ? undefined : unitOf(selectedUnit))

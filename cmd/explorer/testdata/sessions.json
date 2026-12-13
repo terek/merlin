@@ -3,6 +3,51 @@
     {
       "key": {
         "harness": "claude",
+        "id": "23232323-0000-4000-8000-000000000001"
+      },
+      "project": "/home/dev/acme/nested-swarm",
+      "projectKey": "-home-dev-acme-nested-swarm",
+      "cwd": "/home/dev/acme/nested-swarm",
+      "branch": "main",
+      "title": "plan the migration and audit the config",
+      "kind": "interactive",
+      "startedAt": "2026-09-23T10:00:00Z",
+      "lastActivityAt": "2026-09-23T10:33:04Z",
+      "endState": "clean",
+      "turns": 6,
+      "cost": {
+        "bestUSD": 0.6903300000000001,
+        "flag": "estimated",
+        "reportedUSD": 0,
+        "ownUSD": 0.6903300000000001,
+        "coveredUSD": 0,
+        "uncoveredUSD": 0.6903300000000001,
+        "overheadUSD": 0,
+        "inheritedUSD": 0,
+        "ownMessages": 44,
+        "inheritedMessages": 0,
+        "compactions": {
+          "calls": 1,
+          "cold": 0,
+          "usd": 0.005795,
+          "warmUSD": 0.005795,
+          "uncoveredUSD": 0.005795
+        }
+      },
+      "firstOwnTurn": 0,
+      "root": {
+        "harness": "claude",
+        "id": "23232323-0000-4000-8000-000000000001"
+      },
+      "leaf": true,
+      "state": "recent",
+      "id": "23232323-0000-4000-8000-000000000001",
+      "agents": 10,
+      "resume": "cd /home/dev/acme/nested-swarm && claude --resume 23232323-0000-4000-8000-000000000001"
+    },
+    {
+      "key": {
+        "harness": "claude",
         "id": "22222222-0000-4000-8000-000000000002"
       },
       "project": "/home/dev/acme/nest/inner",
@@ -1579,7 +1624,7 @@
       "resume": "cd /home/dev/acme/plain && claude --resume 01010101-0000-4000-8000-000000000001"
     }
   ],
-  "total": 34,
+  "total": 35,
   "scripted": [
     {
       "project": "/home/dev/acme/sdk",

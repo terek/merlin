@@ -24,7 +24,7 @@ func wantNear(t *testing.T, what string, got, want float64) {
 	}
 }
 
-// goldens reads the golden digests of the 35 fixture sessions.
+// goldens reads the golden digests of the 36 fixture sessions.
 func goldens(t testing.TB) []*model.SessionDigest {
 	t.Helper()
 	files, err := filepath.Glob(filepath.Join(fixtures.Root(), "golden", "*.json"))

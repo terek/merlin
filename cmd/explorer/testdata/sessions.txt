@@ -1,4 +1,5 @@
 ID                                    WHEN             PROJECT             TITLE                                        TURNS  AGENTS      COST  STATE           LINEAGE
+23232323                              Sep 23 06:33     nested-swarm        plan the migration and audit the config          6      10   ≈$0.690  clean
 22222222-0000-4000-8000-000000000002  today 06:00      inner               inner session in a nested project directory      1       1   ≈$0.014  clean
 22222222-0000-4000-8000-000000000001  today 06:00      nest                outer session in the nest project                1       0   ≈$0.011  clean
 21212121                              yesterday 06:00  misc                write the changelog                              1       0   ≈$0.011  clean
@@ -38,5 +39,5 @@ Scripted runs (summed per project and day, never listed individually)
 DAY         PROJECT  RUNS              COST
 2026-09-15  sdk      1 scripted run  $0.014
 
-34 of 34 sessions
+35 of 35 sessions
 cost notation: ≈ estimated from tokens, or recorded per call by the harness (no reported figure)   * partly estimated (some spend outside the harness's reported windows)   — unknown (work, but no billed message)

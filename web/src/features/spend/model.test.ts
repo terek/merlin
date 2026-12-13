@@ -298,6 +298,21 @@ describe('buildSpend', () => {
     expect(m.units.some((x) => x.agent.id === 'kid')).toBe(false)
   })
 
+  test('a sub-agent’s own sub-agent is a piece of work of its own, linked to it, and in no column', () => {
+    const kid = m.unitsById.get('kid#0')
+    const sub = unit('sub#0')
+    expect(m.nestedUnits.map((u) => u.id)).toEqual(['kid#0'])
+    expect(m.unitsById.get('sub#0')).toBe(sub)
+    // its bucket is its own calls; it is under its launcher, in the piece of work that was running
+    expect(kid?.bucket.usd).toBeCloseTo(messages[2].usd, 10)
+    expect([kid?.parent?.id, kid?.parentUnit?.id, kid?.nestedUSD]).toEqual(['sub', 'sub#0', 0])
+    expect([kid?.launch, kid?.ret, kid?.returned, kid?.of, kid?.ordinal]).toEqual([0, 0, true, 1, 1])
+    expect(m.cols.flatMap((c) => [...c.launched, ...c.arrived]).some((x) => x === kid)).toBe(false)
+    // so nothing is counted twice: the piece of work the session launched still pays for the lot
+    expect(m.unitsUSD).toBeCloseTo(sum(m.units.map((x) => x.bucket)), 10)
+    expect(m.stepsUSD + m.unitsUSD).toBeCloseTo(m.total, 10)
+  })
+
   test('a teammate is one unit per message it was sent, each ending where its report arrived', () => {
     const first = unit('mate#0')
     const second = unit('mate#1')
@@ -316,8 +331,16 @@ describe('buildSpend', () => {
   test('rows: one per agent the main session launched, with its pieces of work', () => {
     expect(m.rows.map((r) => [r.agent.id, r.units.map((u) => u.id)])).toEqual([
       ['sub', ['sub#0']],
+      // sub's own sub-agent has a row too, with its launcher
+      ['kid', ['kid#0']],
       ['mate', ['mate#0', 'mate#1']],
     ])
+    expect(m.rows.map((r) => r.parent?.id)).toEqual([undefined, 'sub', undefined])
+    // a nested agent's row is its own dollars; a root agent's (like its piece of work) holds its sub-agents' too
+    const usd = m.rows.map((r) => r.usd)
+    expect(usd[0]).toBeCloseTo(messages[1].usd + messages[2].usd, 10)
+    expect(usd[1]).toBeCloseTo(messages[2].usd, 10)
+    expect(usd[2]).toBeCloseTo(messages[3].usd + messages[5].usd + messages[6].usd, 10)
   })
 
   test('a cache miss is its own part, with the gap and what a read would have cost', () => {
@@ -429,6 +452,14 @@ describe('buildSpend', () => {
     expect(f.fromMessages).toBe(false)
     expect(f.cols[0].usd).toBe(2)
     expect(f.units.map((u) => [u.id, u.bucket.usd, u.nestedUSD])).toEqual([['x#0', 3, 1]])
+    // the agent y has a row and a piece of work of its own, with its own dollars, under x
+    expect(f.nestedUnits.map((u) => [u.id, u.bucket.usd, u.parent?.id, u.parentUnit?.id])).toEqual([
+      ['y#0', 1, 'x', 'x#0'],
+    ])
+    expect(f.rows.map((r) => [r.agent.id, r.parent?.id, r.usd])).toEqual([
+      ['x', undefined, 3],
+      ['y', 'x', 1],
+    ])
     expect(f.total).toBe(5)
     expect(buildSpend(detail([], [])).cols).toEqual([])
   })
@@ -566,6 +597,8 @@ describe("compactions of an agent's own conversation", () => {
       [['mate', 3]],
     ])
     expect(m.agentCompactions).toHaveLength(3)
+    // the helper has a piece of work of its own, and its compaction is on it as well
+    expect(m.nestedUnits.map((u) => [u.id, u.compactions.map((x) => x.agent.id)])).toEqual([['helper#0', ['helper']]])
     expect(m.compactions).toHaveLength(0)
     expect(m.decisions.map((x) => x.agentCompactions.length)).toEqual([2, 0, 1, 0])
     expect(m.total).toBeCloseTo(sum(messages), 10)
@@ -701,6 +734,12 @@ test('an unrecorded run nested under a recorded agent makes its decision "at lea
   expect(dec.unrecorded).toBe(0)
   expect(dec.unrecordedRuns).toBe(1)
   expect(m.cols[0].launched.map(unitUnrecorded)).toEqual([1])
+  // the unrecorded agent still has a row and a piece of work of its own, under its launcher
+  expect(m.rows.map((r) => [r.agent.id, r.parent?.id])).toEqual([
+    ['p', undefined],
+    ['n', 'p'],
+  ])
+  expect(m.nestedUnits.map((u) => [u.id, u.parent?.id, unitUnrecorded(u)])).toEqual([['n#0', 'p', 1]])
 })
 
 describe('groupTurns', () => {

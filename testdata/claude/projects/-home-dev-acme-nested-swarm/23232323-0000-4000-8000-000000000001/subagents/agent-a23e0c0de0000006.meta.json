@@ -1,0 +1,8 @@
+{
+  "agentType": "Explore",
+  "description": "Survey the test setup",
+  "toolUseId": "toolu_sw_w4",
+  "parentAgentId": "a23e0c0de0000001",
+  "spawnDepth": 2,
+  "model": "haiku"
+}

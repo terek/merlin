@@ -2,6 +2,21 @@
   "by": "project",
   "rows": [
     {
+      "key": "/home/dev/acme/nested-swarm",
+      "label": "nested-swarm",
+      "sessions": 1,
+      "totalUSD": 0.6903300000000002,
+      "reportedUSD": 0,
+      "attributedUSD": 0.6903300000000002,
+      "compactions": {
+        "calls": 1,
+        "cold": 0,
+        "usd": 0.005795,
+        "warmUSD": 0.005795,
+        "uncoveredUSD": 0.005795
+      }
+    },
+    {
       "key": "/home/dev/acme/coststate",
       "label": "coststate",
       "sessions": 1,
@@ -226,18 +241,18 @@
     }
   ],
   "total": {
-    "totalUSD": 0.63751,
+    "totalUSD": 1.3278400000000004,
     "reportedUSD": 0.1311,
-    "attributedUSD": 0.5064100000000001,
+    "attributedUSD": 1.19674,
     "compactions": {
-      "calls": 3,
+      "calls": 4,
       "cold": 0,
-      "usd": 0.06896,
-      "warmUSD": 0.06896,
-      "uncoveredUSD": 0.06896
+      "usd": 0.07475499999999999,
+      "warmUSD": 0.07475499999999999,
+      "uncoveredUSD": 0.07475499999999999
     }
   },
-  "sessions": 35,
+  "sessions": 36,
   "unpriced": [
     {
       "model": "claude-nova-9-9",
@@ -249,7 +264,7 @@
   "backing": {
     "exact": 1,
     "partial": 0,
-    "estimated": 33,
+    "estimated": 34,
     "scriptedRuns": 1
   }
 }

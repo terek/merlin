@@ -1,0 +1,8 @@
+{
+  "agentType": "Explore",
+  "description": "Scan the layout",
+  "toolUseId": "toolu_sw_s1",
+  "parentAgentId": "a23e0c0de0000002",
+  "spawnDepth": 2,
+  "model": "haiku"
+}

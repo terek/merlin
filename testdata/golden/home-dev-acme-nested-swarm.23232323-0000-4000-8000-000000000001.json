@@ -1,0 +1,1727 @@
+{
+  "schemaVersion": 2,
+  "parserVersion": 25,
+  "source": [
+    {
+      "path": "projects/-home-dev-acme-nested-swarm/23232323-0000-4000-8000-000000000001.jsonl",
+      "size": 0,
+      "mtimeNs": 0
+    },
+    {
+      "path": "projects/-home-dev-acme-nested-swarm/23232323-0000-4000-8000-000000000001/subagents/agent-a23e0c0de0000001.jsonl",
+      "size": 0,
+      "mtimeNs": 0
+    },
+    {
+      "path": "projects/-home-dev-acme-nested-swarm/23232323-0000-4000-8000-000000000001/subagents/agent-a23e0c0de0000001.meta.json",
+      "size": 0,
+      "mtimeNs": 0
+    },
+    {
+      "path": "projects/-home-dev-acme-nested-swarm/23232323-0000-4000-8000-000000000001/subagents/agent-a23e0c0de0000002.jsonl",
+      "size": 0,
+      "mtimeNs": 0
+    },
+    {
+      "path": "projects/-home-dev-acme-nested-swarm/23232323-0000-4000-8000-000000000001/subagents/agent-a23e0c0de0000002.meta.json",
+      "size": 0,
+      "mtimeNs": 0
+    },
+    {
+      "path": "projects/-home-dev-acme-nested-swarm/23232323-0000-4000-8000-000000000001/subagents/agent-a23e0c0de0000003.jsonl",
+      "size": 0,
+      "mtimeNs": 0
+    },
+    {
+      "path": "projects/-home-dev-acme-nested-swarm/23232323-0000-4000-8000-000000000001/subagents/agent-a23e0c0de0000003.meta.json",
+      "size": 0,
+      "mtimeNs": 0
+    },
+    {
+      "path": "projects/-home-dev-acme-nested-swarm/23232323-0000-4000-8000-000000000001/subagents/agent-a23e0c0de0000004.jsonl",
+      "size": 0,
+      "mtimeNs": 0
+    },
+    {
+      "path": "projects/-home-dev-acme-nested-swarm/23232323-0000-4000-8000-000000000001/subagents/agent-a23e0c0de0000004.meta.json",
+      "size": 0,
+      "mtimeNs": 0
+    },
+    {
+      "path": "projects/-home-dev-acme-nested-swarm/23232323-0000-4000-8000-000000000001/subagents/agent-a23e0c0de0000005.jsonl",
+      "size": 0,
+      "mtimeNs": 0
+    },
+    {
+      "path": "projects/-home-dev-acme-nested-swarm/23232323-0000-4000-8000-000000000001/subagents/agent-a23e0c0de0000005.meta.json",
+      "size": 0,
+      "mtimeNs": 0
+    },
+    {
+      "path": "projects/-home-dev-acme-nested-swarm/23232323-0000-4000-8000-000000000001/subagents/agent-a23e0c0de0000006.jsonl",
+      "size": 0,
+      "mtimeNs": 0
+    },
+    {
+      "path": "projects/-home-dev-acme-nested-swarm/23232323-0000-4000-8000-000000000001/subagents/agent-a23e0c0de0000006.meta.json",
+      "size": 0,
+      "mtimeNs": 0
+    },
+    {
+      "path": "projects/-home-dev-acme-nested-swarm/23232323-0000-4000-8000-000000000001/subagents/agent-a23e0c0de0000007.jsonl",
+      "size": 0,
+      "mtimeNs": 0
+    },
+    {
+      "path": "projects/-home-dev-acme-nested-swarm/23232323-0000-4000-8000-000000000001/subagents/agent-a23e0c0de0000007.meta.json",
+      "size": 0,
+      "mtimeNs": 0
+    },
+    {
+      "path": "projects/-home-dev-acme-nested-swarm/23232323-0000-4000-8000-000000000001/subagents/agent-a23e0c0de0000008.jsonl",
+      "size": 0,
+      "mtimeNs": 0
+    },
+    {
+      "path": "projects/-home-dev-acme-nested-swarm/23232323-0000-4000-8000-000000000001/subagents/agent-a23e0c0de0000008.meta.json",
+      "size": 0,
+      "mtimeNs": 0
+    },
+    {
+      "path": "projects/-home-dev-acme-nested-swarm/23232323-0000-4000-8000-000000000001/subagents/agent-a23e0c0de0000009.jsonl",
+      "size": 0,
+      "mtimeNs": 0
+    },
+    {
+      "path": "projects/-home-dev-acme-nested-swarm/23232323-0000-4000-8000-000000000001/subagents/agent-a23e0c0de0000009.meta.json",
+      "size": 0,
+      "mtimeNs": 0
+    },
+    {
+      "path": "projects/-home-dev-acme-nested-swarm/23232323-0000-4000-8000-000000000001/subagents/agent-a23e0c0de0000010.jsonl",
+      "size": 0,
+      "mtimeNs": 0
+    },
+    {
+      "path": "projects/-home-dev-acme-nested-swarm/23232323-0000-4000-8000-000000000001/subagents/agent-a23e0c0de0000010.meta.json",
+      "size": 0,
+      "mtimeNs": 0
+    }
+  ],
+  "harness": "claude",
+  "id": "23232323-0000-4000-8000-000000000001",
+  "projectKey": "-home-dev-acme-nested-swarm",
+  "project": "/home/dev/acme/nested-swarm",
+  "cwd": "/home/dev/acme/nested-swarm",
+  "cwds": [
+    "/home/dev/acme/nested-swarm"
+  ],
+  "gitBranches": [
+    "main"
+  ],
+  "harnessVersions": [
+    "2.1.200"
+  ],
+  "kind": "interactive",
+  "title": "plan the migration and audit the config",
+  "startedAt": "2026-09-23T10:00:00Z",
+  "lastActivityAt": "2026-09-23T10:33:04Z",
+  "endState": "clean",
+  "lineage": {},
+  "stats": {
+    "humanTurns": 3,
+    "turns": 6,
+    "assistantMessages": 44,
+    "toolCalls": 30,
+    "toolsByName": {
+      "Agent": 10,
+      "Bash": 3,
+      "Glob": 7,
+      "Grep": 2,
+      "Read": 3,
+      "SendMessage": 2,
+      "TaskOutput": 2,
+      "Write": 1
+    }
+  },
+  "cost": {
+    "usd": 0.69033,
+    "byModel": {
+      "claude-haiku-4-5-20251001": {
+        "input": 8400,
+        "output": 1990,
+        "cacheRead": 310000,
+        "cacheWrite5m": 255000,
+        "usd": 0.3681
+      },
+      "claude-opus-5-5": {
+        "input": 1700,
+        "output": 1850,
+        "cacheRead": 60400,
+        "cacheWrite1h": 9700,
+        "usd": 0.13348
+      },
+      "claude-sonnet-5-5": {
+        "input": 4300,
+        "output": 2650,
+        "cacheRead": 172000,
+        "cacheWrite5m": 47700,
+        "usd": 0.18875
+      }
+    }
+  },
+  "turns": [
+    {
+      "index": 0,
+      "epoch": 0,
+      "uuid": "23010000-0000-4000-9000-000000000001",
+      "startedAt": "2026-09-23T10:00:00Z",
+      "endedAt": "2026-09-23T10:00:12Z",
+      "durationMs": 10000,
+      "origin": "human",
+      "gitBranch": "main",
+      "userText": "plan the migration and audit the config",
+      "finalText": "Starting a planner and an auditor in the background.\n\nBoth agents are running; I will report when they finish.",
+      "assistantMessages": 2,
+      "toolCalls": 2,
+      "toolsByName": {
+        "Agent": 2
+      },
+      "contextTokens": 7600,
+      "cost": {
+        "usd": 0.0668,
+        "byModel": {
+          "claude-opus-5-5": {
+            "input": 1100,
+            "output": 450,
+            "cacheRead": 7000,
+            "cacheWrite1h": 6500,
+            "usd": 0.0668
+          }
+        }
+      },
+      "costWithAgents": 0.62365,
+      "spawned": [
+        "a23e0c0de0000001",
+        "a23e0c0de0000002"
+      ]
+    },
+    {
+      "index": 1,
+      "epoch": 0,
+      "uuid": "23010000-0000-4000-9000-000000000008",
+      "startedAt": "2026-09-23T10:05:40Z",
+      "endedAt": "2026-09-23T10:05:44Z",
+      "durationMs": 6000,
+      "origin": "task-notification",
+      "gitBranch": "main",
+      "userText": "",
+      "inbox": [
+        {
+          "at": "2026-09-23T10:05:40Z",
+          "kind": "task",
+          "agentId": "a23e0c0de0000001",
+          "taskId": "a23e0c0de0000001",
+          "status": "completed",
+          "summary": "Agent \"Plan the migration\" completed",
+          "text": "Plan written: storage, cache, queries and migrations, in that order."
+        }
+      ],
+      "finalText": "The plan is written: storage, cache, queries, migrations.",
+      "assistantMessages": 1,
+      "toolCalls": 0,
+      "contextTokens": 8300,
+      "cost": {
+        "usd": 0.0125,
+        "byModel": {
+          "claude-opus-5-5": {
+            "input": 100,
+            "output": 250,
+            "cacheRead": 7500,
+            "cacheWrite1h": 700,
+            "usd": 0.0125
+          }
+        }
+      },
+      "costWithAgents": 0.0125
+    },
+    {
+      "index": 2,
+      "epoch": 0,
+      "uuid": "23010000-0000-4000-9000-000000000011",
+      "startedAt": "2026-09-23T10:10:44Z",
+      "endedAt": "2026-09-23T10:10:48Z",
+      "durationMs": 6000,
+      "origin": "task-notification",
+      "gitBranch": "main",
+      "userText": "",
+      "inbox": [
+        {
+          "at": "2026-09-23T10:10:44Z",
+          "kind": "task",
+          "agentId": "a23e0c0de0000002",
+          "taskId": "a23e0c0de0000002",
+          "status": "completed",
+          "summary": "Agent \"Audit the config\" completed",
+          "text": "Audit done: 4 findings, 2 stray config files, no secrets."
+        }
+      ],
+      "finalText": "The audit found 4 issues and no secrets.",
+      "assistantMessages": 1,
+      "toolCalls": 0,
+      "contextTokens": 9100,
+      "cost": {
+        "usd": 0.01444,
+        "byModel": {
+          "claude-opus-5-5": {
+            "input": 100,
+            "output": 300,
+            "cacheRead": 8200,
+            "cacheWrite1h": 800,
+            "usd": 0.01444
+          }
+        }
+      },
+      "costWithAgents": 0.01444
+    },
+    {
+      "index": 3,
+      "epoch": 0,
+      "uuid": "23010000-0000-4000-9000-000000000014",
+      "startedAt": "2026-09-23T10:17:00Z",
+      "endedAt": "2026-09-23T10:17:10Z",
+      "durationMs": 10000,
+      "origin": "human",
+      "gitBranch": "main",
+      "userText": "ask the auditor to double-check the stray config files",
+      "finalText": "The auditor is re-checking.",
+      "assistantMessages": 2,
+      "toolCalls": 1,
+      "toolsByName": {
+        "SendMessage": 1
+      },
+      "contextTokens": 9600,
+      "cost": {
+        "usd": 0.01346,
+        "byModel": {
+          "claude-opus-5-5": {
+            "input": 200,
+            "output": 250,
+            "cacheRead": 18300,
+            "cacheWrite1h": 500,
+            "usd": 0.01346
+          }
+        }
+      },
+      "costWithAgents": 0.01346
+    },
+    {
+      "index": 4,
+      "epoch": 0,
+      "uuid": "23010000-0000-4000-9000-000000000019",
+      "startedAt": "2026-09-23T10:17:32Z",
+      "endedAt": "2026-09-23T10:17:36Z",
+      "durationMs": 5000,
+      "origin": "task-notification",
+      "gitBranch": "main",
+      "userText": "",
+      "inbox": [
+        {
+          "at": "2026-09-23T10:17:32Z",
+          "kind": "task",
+          "agentId": "a23e0c0de0000002",
+          "taskId": "a23e0c0de0000002",
+          "status": "completed",
+          "summary": "Agent \"Audit the config\" completed",
+          "text": "Both stray files are unused; safe to delete."
+        }
+      ],
+      "finalText": "Both stray files are unused.",
+      "assistantMessages": 1,
+      "toolCalls": 0,
+      "contextTokens": 10000,
+      "cost": {
+        "usd": 0.0095,
+        "byModel": {
+          "claude-opus-5-5": {
+            "input": 100,
+            "output": 200,
+            "cacheRead": 9500,
+            "cacheWrite1h": 400,
+            "usd": 0.0095
+          }
+        }
+      },
+      "costWithAgents": 0.0095
+    },
+    {
+      "index": 5,
+      "epoch": 0,
+      "uuid": "23010000-0000-4000-9000-000000000022",
+      "startedAt": "2026-09-23T10:33:00Z",
+      "endedAt": "2026-09-23T10:33:04Z",
+      "durationMs": 14000,
+      "origin": "human",
+      "gitBranch": "main",
+      "userText": "summarise what we learned",
+      "finalText": "Migration order is set; the audit found no secrets; two stray config files can go.",
+      "assistantMessages": 1,
+      "toolCalls": 0,
+      "contextTokens": 10800,
+      "cost": {
+        "usd": 0.01678,
+        "byModel": {
+          "claude-opus-5-5": {
+            "input": 100,
+            "output": 400,
+            "cacheRead": 9900,
+            "cacheWrite1h": 800,
+            "usd": 0.01678
+          }
+        }
+      },
+      "costWithAgents": 0.01678
+    }
+  ],
+  "agents": [
+    {
+      "id": "a23e0c0de0000001",
+      "kind": "subagent",
+      "name": "planner",
+      "agentType": "general-purpose",
+      "description": "Plan the migration",
+      "model": "sonnet",
+      "parentAgentId": null,
+      "spawnToolUseId": "toolu_sw_01",
+      "spawnTurn": 0,
+      "depth": 1,
+      "background": true,
+      "linkage": "meta",
+      "startedAt": "2026-09-23T10:00:15Z",
+      "endedAt": "2026-09-23T10:05:35Z",
+      "status": "completed",
+      "prompt": "Plan the storage migration: survey the modules, then write the plan.",
+      "finalText": "All four reported. One more look at the migration scripts.\n\nPlan written: storage, cache, queries and migrations, in that order.",
+      "assistantMessages": 5,
+      "toolCalls": 7,
+      "toolsByName": {
+        "Agent": 5,
+        "Glob": 1,
+        "Write": 1
+      },
+      "turns": [
+        {
+          "index": 0,
+          "startedAt": "2026-09-23T10:00:15Z",
+          "endedAt": "2026-09-23T10:05:35Z",
+          "origin": "spawn",
+          "prompt": "Plan the storage migration: survey the modules, then write the plan.",
+          "finalText": "All four reported. One more look at the migration scripts.\n\nPlan written: storage, cache, queries and migrations, in that order.",
+          "rootTurn": 0,
+          "assistantMessages": 5,
+          "toolCalls": 7,
+          "toolsByName": {
+            "Agent": 5,
+            "Glob": 1,
+            "Write": 1
+          },
+          "cost": {
+            "usd": 0.0552,
+            "byModel": {
+              "claude-sonnet-5-5": {
+                "input": 1900,
+                "output": 1110,
+                "cacheRead": 44000,
+                "cacheWrite5m": 12600,
+                "usd": 0.0552
+              }
+            }
+          },
+          "workDirs": [
+            {
+              "dir": "/home/dev/acme/nested-swarm",
+              "edits": 1
+            }
+          ]
+        }
+      ],
+      "cost": {
+        "usd": 0.0552,
+        "byModel": {
+          "claude-sonnet-5-5": {
+            "input": 1900,
+            "output": 1110,
+            "cacheRead": 44000,
+            "cacheWrite5m": 12600,
+            "usd": 0.0552
+          }
+        }
+      },
+      "subtreeUSD": 0.24889999999999998
+    },
+    {
+      "id": "a23e0c0de0000002",
+      "kind": "subagent",
+      "name": "auditor",
+      "agentType": "general-purpose",
+      "description": "Audit the config",
+      "model": "sonnet",
+      "addressable": true,
+      "parentAgentId": null,
+      "spawnToolUseId": "toolu_sw_02",
+      "spawnTurn": 0,
+      "depth": 1,
+      "background": true,
+      "linkage": "meta",
+      "startedAt": "2026-09-23T10:00:20Z",
+      "endedAt": "2026-09-23T10:17:28Z",
+      "status": "completed",
+      "prompt": "Audit the configuration files and report anything risky.",
+      "finalText": "Both stray files are unused; safe to delete.",
+      "inbox": [
+        {
+          "at": "2026-09-23T10:17:07Z",
+          "kind": "message",
+          "from": "team-lead",
+          "summary": "double-check stray files",
+          "text": "Please double-check the two stray config files in tools/."
+        }
+      ],
+      "assistantMessages": 10,
+      "toolCalls": 9,
+      "toolsByName": {
+        "Agent": 3,
+        "Bash": 1,
+        "Glob": 1,
+        "Read": 1,
+        "SendMessage": 1,
+        "TaskOutput": 2
+      },
+      "turns": [
+        {
+          "index": 0,
+          "startedAt": "2026-09-23T10:00:20Z",
+          "endedAt": "2026-09-23T10:10:36Z",
+          "origin": "spawn",
+          "prompt": "Audit the configuration files and report anything risky.",
+          "finalText": "One agent checks the secrets, another scans the layout.\n\nAudit done: 4 findings, 2 stray config files, no secrets.",
+          "rootTurn": 0,
+          "assistantMessages": 8,
+          "toolCalls": 8,
+          "toolsByName": {
+            "Agent": 3,
+            "Bash": 1,
+            "Glob": 1,
+            "SendMessage": 1,
+            "TaskOutput": 2
+          },
+          "cost": {
+            "usd": 0.0796,
+            "byModel": {
+              "claude-sonnet-5-5": {
+                "input": 1900,
+                "output": 1240,
+                "cacheRead": 109500,
+                "cacheWrite5m": 16600,
+                "usd": 0.0796
+              }
+            }
+          },
+          "workDirs": [
+            {
+              "dir": "/home/dev/acme/nested-swarm",
+              "commands": 1
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "startedAt": "2026-09-23T10:17:07Z",
+          "endedAt": "2026-09-23T10:17:28Z",
+          "origin": "peer",
+          "inbox": [
+            {
+              "at": "2026-09-23T10:17:07Z",
+              "kind": "message",
+              "from": "team-lead",
+              "summary": "double-check stray files",
+              "text": "Please double-check the two stray config files in tools/."
+            }
+          ],
+          "finalText": "Both stray files are unused; safe to delete.",
+          "rootTurn": 3,
+          "assistantMessages": 2,
+          "toolCalls": 1,
+          "toolsByName": {
+            "Read": 1
+          },
+          "cost": {
+            "usd": 0.053950000000000005,
+            "byModel": {
+              "claude-sonnet-5-5": {
+                "input": 500,
+                "output": 300,
+                "cacheRead": 18500,
+                "cacheWrite5m": 18500,
+                "usd": 0.053950000000000005
+              }
+            }
+          }
+        }
+      ],
+      "cost": {
+        "usd": 0.13355,
+        "byModel": {
+          "claude-sonnet-5-5": {
+            "input": 2400,
+            "output": 1540,
+            "cacheRead": 128000,
+            "cacheWrite5m": 35100,
+            "usd": 0.13355
+          }
+        }
+      },
+      "subtreeUSD": 0.30795000000000006
+    },
+    {
+      "id": "a23e0c0de0000003",
+      "kind": "subagent",
+      "agentType": "Explore",
+      "description": "Survey the storage layer",
+      "model": "haiku",
+      "parentAgentId": "a23e0c0de0000001",
+      "spawnToolUseId": "toolu_sw_w1",
+      "spawnTurn": 0,
+      "depth": 2,
+      "linkage": "meta",
+      "startedAt": "2026-09-23T10:00:42Z",
+      "endedAt": "2026-09-23T10:03:28Z",
+      "status": "completed",
+      "prompt": "Survey the storage layer.",
+      "finalText": "Storage layer: 6 modules open the database directly.",
+      "assistantMessages": 3,
+      "toolCalls": 2,
+      "toolsByName": {
+        "Grep": 1,
+        "Read": 1
+      },
+      "turns": [
+        {
+          "index": 0,
+          "startedAt": "2026-09-23T10:00:42Z",
+          "endedAt": "2026-09-23T10:03:28Z",
+          "origin": "spawn",
+          "prompt": "Survey the storage layer.",
+          "finalText": "Storage layer: 6 modules open the database directly.",
+          "rootTurn": 0,
+          "assistantMessages": 3,
+          "toolCalls": 2,
+          "toolsByName": {
+            "Grep": 1,
+            "Read": 1
+          },
+          "cost": {
+            "usd": 0.06584999999999999,
+            "byModel": {
+              "claude-haiku-4-5-20251001": {
+                "input": 1400,
+                "output": 330,
+                "cacheRead": 83000,
+                "cacheWrite5m": 43600,
+                "usd": 0.06584999999999999
+              }
+            }
+          }
+        }
+      ],
+      "cost": {
+        "usd": 0.06584999999999999,
+        "byModel": {
+          "claude-haiku-4-5-20251001": {
+            "input": 1400,
+            "output": 330,
+            "cacheRead": 83000,
+            "cacheWrite5m": 43600,
+            "usd": 0.06584999999999999
+          }
+        }
+      },
+      "subtreeUSD": 0.06584999999999999
+    },
+    {
+      "id": "a23e0c0de0000004",
+      "kind": "subagent",
+      "agentType": "Explore",
+      "description": "Survey the cache layer",
+      "model": "haiku",
+      "parentAgentId": "a23e0c0de0000001",
+      "spawnToolUseId": "toolu_sw_w2",
+      "spawnTurn": 0,
+      "depth": 2,
+      "linkage": "meta",
+      "startedAt": "2026-09-23T10:00:43Z",
+      "endedAt": "2026-09-23T10:02:18Z",
+      "status": "completed",
+      "prompt": "Survey the cache layer.",
+      "finalText": "Cache layer: 5 files, one shared client.",
+      "assistantMessages": 2,
+      "toolCalls": 1,
+      "toolsByName": {
+        "Glob": 1
+      },
+      "turns": [
+        {
+          "index": 0,
+          "startedAt": "2026-09-23T10:00:43Z",
+          "endedAt": "2026-09-23T10:02:18Z",
+          "origin": "spawn",
+          "prompt": "Survey the cache layer.",
+          "finalText": "Cache layer: 5 files, one shared client.",
+          "rootTurn": 0,
+          "assistantMessages": 2,
+          "toolCalls": 1,
+          "toolsByName": {
+            "Glob": 1
+          },
+          "cost": {
+            "usd": 0.016375,
+            "byModel": {
+              "claude-haiku-4-5-20251001": {
+                "input": 700,
+                "output": 150,
+                "cacheRead": 8000,
+                "cacheWrite5m": 11300,
+                "usd": 0.016375
+              }
+            }
+          }
+        }
+      ],
+      "cost": {
+        "usd": 0.016375,
+        "byModel": {
+          "claude-haiku-4-5-20251001": {
+            "input": 700,
+            "output": 150,
+            "cacheRead": 8000,
+            "cacheWrite5m": 11300,
+            "usd": 0.016375
+          }
+        }
+      },
+      "subtreeUSD": 0.016375
+    },
+    {
+      "id": "a23e0c0de0000005",
+      "kind": "subagent",
+      "agentType": "Explore",
+      "description": "Survey the query code",
+      "model": "haiku",
+      "parentAgentId": "a23e0c0de0000001",
+      "spawnToolUseId": "toolu_sw_w3",
+      "spawnTurn": 0,
+      "depth": 2,
+      "linkage": "meta",
+      "startedAt": "2026-09-23T10:00:45Z",
+      "endedAt": "2026-09-23T10:03:38Z",
+      "status": "completed",
+      "prompt": "Survey the query code.",
+      "finalText": "Read the query modules\n\nQuery code: 40 raw SELECTs in 12 files.",
+      "assistantMessages": 4,
+      "toolCalls": 2,
+      "toolsByName": {
+        "Grep": 1,
+        "Read": 1
+      },
+      "compactions": [
+        {
+          "at": "2026-09-23T10:02:35Z",
+          "turn": 0,
+          "trigger": "auto",
+          "preTokens": 55000,
+          "postTokens": 9000,
+          "durationMs": 6000,
+          "summary": "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\nSummary:\nThe agent surveyed the query modules and found 40 raw SELECTs in 12 files.",
+          "boilerplate": [
+            {
+              "from": 0,
+              "to": 162
+            }
+          ],
+          "call": {
+            "model": "claude-haiku-4-5-20251001",
+            "idleMs": 5000,
+            "cache": "warm",
+            "billing": "cache-read",
+            "inputTokens": 55000,
+            "outputTokens": 59,
+            "usd": 0.005795,
+            "warmUSD": 0.005795
+          }
+        }
+      ],
+      "turns": [
+        {
+          "index": 0,
+          "startedAt": "2026-09-23T10:00:45Z",
+          "endedAt": "2026-09-23T10:03:38Z",
+          "origin": "spawn",
+          "prompt": "Survey the query code.",
+          "finalText": "Read the query modules\n\nQuery code: 40 raw SELECTs in 12 files.",
+          "rootTurn": 0,
+          "assistantMessages": 4,
+          "toolCalls": 2,
+          "toolsByName": {
+            "Grep": 1,
+            "Read": 1
+          },
+          "cost": {
+            "usd": 0.09125,
+            "byModel": {
+              "claude-haiku-4-5-20251001": {
+                "input": 1800,
+                "output": 440,
+                "cacheRead": 95000,
+                "cacheWrite5m": 62200,
+                "usd": 0.09125
+              }
+            }
+          }
+        }
+      ],
+      "cost": {
+        "usd": 0.09125,
+        "byModel": {
+          "claude-haiku-4-5-20251001": {
+            "input": 1800,
+            "output": 440,
+            "cacheRead": 95000,
+            "cacheWrite5m": 62200,
+            "usd": 0.09125
+          }
+        }
+      },
+      "subtreeUSD": 0.09125
+    },
+    {
+      "id": "a23e0c0de0000006",
+      "kind": "subagent",
+      "agentType": "Explore",
+      "description": "Survey the test setup",
+      "model": "haiku",
+      "parentAgentId": "a23e0c0de0000001",
+      "spawnToolUseId": "toolu_sw_w4",
+      "spawnTurn": 0,
+      "depth": 2,
+      "linkage": "meta",
+      "startedAt": "2026-09-23T10:00:46Z",
+      "endedAt": "2026-09-23T10:01:45Z",
+      "status": "completed",
+      "prompt": "Survey the test setup.",
+      "finalText": "Test setup: 9 test files, one shared fixture.",
+      "assistantMessages": 2,
+      "toolCalls": 1,
+      "toolsByName": {
+        "Glob": 1
+      },
+      "turns": [
+        {
+          "index": 0,
+          "startedAt": "2026-09-23T10:00:46Z",
+          "endedAt": "2026-09-23T10:01:45Z",
+          "origin": "spawn",
+          "prompt": "Survey the test setup.",
+          "finalText": "Test setup: 9 test files, one shared fixture.",
+          "rootTurn": 0,
+          "assistantMessages": 2,
+          "toolCalls": 1,
+          "toolsByName": {
+            "Glob": 1
+          },
+          "cost": {
+            "usd": 0.01095,
+            "byModel": {
+              "claude-haiku-4-5-20251001": {
+                "input": 600,
+                "output": 100,
+                "cacheRead": 6000,
+                "cacheWrite5m": 7400,
+                "usd": 0.01095
+              }
+            }
+          }
+        }
+      ],
+      "cost": {
+        "usd": 0.01095,
+        "byModel": {
+          "claude-haiku-4-5-20251001": {
+            "input": 600,
+            "output": 100,
+            "cacheRead": 6000,
+            "cacheWrite5m": 7400,
+            "usd": 0.01095
+          }
+        }
+      },
+      "subtreeUSD": 0.01095
+    },
+    {
+      "id": "a23e0c0de0000008",
+      "kind": "subagent",
+      "name": "checker",
+      "agentType": "general-purpose",
+      "description": "Check the secrets",
+      "model": "haiku",
+      "addressable": true,
+      "parentAgentId": "a23e0c0de0000002",
+      "spawnToolUseId": "toolu_sw_c1",
+      "spawnTurn": 0,
+      "depth": 2,
+      "background": true,
+      "linkage": "meta",
+      "startedAt": "2026-09-23T10:00:55Z",
+      "endedAt": "2026-09-23T10:10:28Z",
+      "status": "completed",
+      "prompt": "Check the config files for committed secrets.",
+      "finalText": "None of the 4 findings involve secrets.",
+      "inbox": [
+        {
+          "at": "2026-09-23T10:09:36Z",
+          "kind": "message",
+          "from": "auditor",
+          "agentId": "a23e0c0de0000002",
+          "summary": "check audit findings",
+          "text": "The full audit found 4 issues; please check whether any involve secrets."
+        }
+      ],
+      "assistantMessages": 4,
+      "toolCalls": 2,
+      "toolsByName": {
+        "Bash": 2
+      },
+      "turns": [
+        {
+          "index": 0,
+          "startedAt": "2026-09-23T10:00:55Z",
+          "endedAt": "2026-09-23T10:02:55Z",
+          "origin": "spawn",
+          "prompt": "Check the config files for committed secrets.",
+          "finalText": "Checked: 3 test keys, no real secrets.",
+          "rootTurn": 0,
+          "assistantMessages": 2,
+          "toolCalls": 1,
+          "toolsByName": {
+            "Bash": 1
+          },
+          "cost": {
+            "usd": 0.059524999999999995,
+            "byModel": {
+              "claude-haiku-4-5-20251001": {
+                "input": 1300,
+                "output": 250,
+                "cacheRead": 36000,
+                "cacheWrite5m": 42700,
+                "usd": 0.059524999999999995
+              }
+            }
+          },
+          "workDirs": [
+            {
+              "dir": "/home/dev/acme/nested-swarm",
+              "commands": 1
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "startedAt": "2026-09-23T10:09:36Z",
+          "endedAt": "2026-09-23T10:10:28Z",
+          "origin": "peer",
+          "inbox": [
+            {
+              "at": "2026-09-23T10:09:36Z",
+              "kind": "message",
+              "from": "auditor",
+              "agentId": "a23e0c0de0000002",
+              "summary": "check audit findings",
+              "text": "The full audit found 4 issues; please check whether any involve secrets."
+            }
+          ],
+          "finalText": "None of the 4 findings involve secrets.",
+          "rootTurn": 1,
+          "assistantMessages": 2,
+          "toolCalls": 1,
+          "toolsByName": {
+            "Bash": 1
+          },
+          "cost": {
+            "usd": 0.064375,
+            "byModel": {
+              "claude-haiku-4-5-20251001": {
+                "input": 500,
+                "output": 250,
+                "cacheRead": 45000,
+                "cacheWrite5m": 46500,
+                "usd": 0.064375
+              }
+            }
+          },
+          "workDirs": [
+            {
+              "dir": "/home/dev/acme/nested-swarm",
+              "commands": 1
+            }
+          ]
+        }
+      ],
+      "cost": {
+        "usd": 0.1239,
+        "byModel": {
+          "claude-haiku-4-5-20251001": {
+            "input": 1800,
+            "output": 500,
+            "cacheRead": 81000,
+            "cacheWrite5m": 89200,
+            "usd": 0.1239
+          }
+        }
+      },
+      "subtreeUSD": 0.1239
+    },
+    {
+      "id": "a23e0c0de0000009",
+      "kind": "subagent",
+      "agentType": "Explore",
+      "description": "Scan the layout",
+      "model": "haiku",
+      "parentAgentId": "a23e0c0de0000002",
+      "spawnToolUseId": "toolu_sw_s1",
+      "spawnTurn": 0,
+      "depth": 2,
+      "linkage": "meta",
+      "startedAt": "2026-09-23T10:00:56Z",
+      "endedAt": "2026-09-23T10:02:15Z",
+      "status": "completed",
+      "prompt": "Scan the repository layout for stray config files.",
+      "finalText": "Layout: two stray config files in tools/.",
+      "assistantMessages": 2,
+      "toolCalls": 1,
+      "toolsByName": {
+        "Glob": 1
+      },
+      "turns": [
+        {
+          "index": 0,
+          "startedAt": "2026-09-23T10:00:56Z",
+          "endedAt": "2026-09-23T10:02:15Z",
+          "origin": "spawn",
+          "prompt": "Scan the repository layout for stray config files.",
+          "finalText": "Layout: two stray config files in tools/.",
+          "rootTurn": 0,
+          "assistantMessages": 2,
+          "toolCalls": 1,
+          "toolsByName": {
+            "Glob": 1
+          },
+          "cost": {
+            "usd": 0.04065,
+            "byModel": {
+              "claude-haiku-4-5-20251001": {
+                "input": 1000,
+                "output": 180,
+                "cacheRead": 25000,
+                "cacheWrite5m": 29000,
+                "usd": 0.04065
+              }
+            }
+          }
+        }
+      ],
+      "cost": {
+        "usd": 0.04065,
+        "byModel": {
+          "claude-haiku-4-5-20251001": {
+            "input": 1000,
+            "output": 180,
+            "cacheRead": 25000,
+            "cacheWrite5m": 29000,
+            "usd": 0.04065
+          }
+        }
+      },
+      "subtreeUSD": 0.04065
+    },
+    {
+      "id": "a23e0c0de0000010",
+      "kind": "subagent",
+      "agentType": "Explore",
+      "description": "Count the env files",
+      "model": "haiku",
+      "parentAgentId": "a23e0c0de0000002",
+      "spawnToolUseId": "toolu_sw_l1",
+      "spawnTurn": 0,
+      "depth": 2,
+      "linkage": "meta",
+      "startedAt": "2026-09-23T10:03:08Z",
+      "endedAt": "2026-09-23T10:04:48Z",
+      "status": "completed",
+      "prompt": "Count the environment files and list their names.",
+      "finalText": "Three env files: .env.example, .env.test, .env.ci.",
+      "assistantMessages": 2,
+      "toolCalls": 1,
+      "toolsByName": {
+        "Glob": 1
+      },
+      "turns": [
+        {
+          "index": 0,
+          "startedAt": "2026-09-23T10:03:08Z",
+          "endedAt": "2026-09-23T10:04:48Z",
+          "origin": "spawn",
+          "prompt": "Count the environment files and list their names.",
+          "finalText": "Three env files: .env.example, .env.test, .env.ci.",
+          "rootTurn": 0,
+          "assistantMessages": 2,
+          "toolCalls": 1,
+          "toolsByName": {
+            "Glob": 1
+          },
+          "cost": {
+            "usd": 0.00985,
+            "byModel": {
+              "claude-haiku-4-5-20251001": {
+                "input": 600,
+                "output": 130,
+                "cacheRead": 6000,
+                "cacheWrite5m": 6400,
+                "usd": 0.00985
+              }
+            }
+          }
+        }
+      ],
+      "cost": {
+        "usd": 0.00985,
+        "byModel": {
+          "claude-haiku-4-5-20251001": {
+            "input": 600,
+            "output": 130,
+            "cacheRead": 6000,
+            "cacheWrite5m": 6400,
+            "usd": 0.00985
+          }
+        }
+      },
+      "subtreeUSD": 0.00985
+    },
+    {
+      "id": "a23e0c0de0000007",
+      "kind": "subagent",
+      "agentType": "Explore",
+      "description": "Survey the migrations",
+      "model": "haiku",
+      "parentAgentId": "a23e0c0de0000001",
+      "spawnToolUseId": "toolu_sw_w5",
+      "spawnTurn": 0,
+      "depth": 2,
+      "linkage": "meta",
+      "startedAt": "2026-09-23T10:04:10Z",
+      "endedAt": "2026-09-23T10:05:12Z",
+      "status": "completed",
+      "prompt": "Survey the migration scripts.",
+      "finalText": "Migrations: 7 scripts, none reversible.",
+      "assistantMessages": 2,
+      "toolCalls": 1,
+      "toolsByName": {
+        "Glob": 1
+      },
+      "turns": [
+        {
+          "index": 0,
+          "startedAt": "2026-09-23T10:04:10Z",
+          "endedAt": "2026-09-23T10:05:12Z",
+          "origin": "spawn",
+          "prompt": "Survey the migration scripts.",
+          "finalText": "Migrations: 7 scripts, none reversible.",
+          "rootTurn": 0,
+          "assistantMessages": 2,
+          "toolCalls": 1,
+          "toolsByName": {
+            "Glob": 1
+          },
+          "cost": {
+            "usd": 0.009275,
+            "byModel": {
+              "claude-haiku-4-5-20251001": {
+                "input": 500,
+                "output": 160,
+                "cacheRead": 6000,
+                "cacheWrite5m": 5900,
+                "usd": 0.009275
+              }
+            }
+          }
+        }
+      ],
+      "cost": {
+        "usd": 0.009275,
+        "byModel": {
+          "claude-haiku-4-5-20251001": {
+            "input": 500,
+            "output": 160,
+            "cacheRead": 6000,
+            "cacheWrite5m": 5900,
+            "usd": 0.009275
+          }
+        }
+      },
+      "subtreeUSD": 0.009275
+    }
+  ],
+  "messages": [
+    {
+      "id": "msg_sw_01",
+      "at": "2026-09-23T10:00:02Z",
+      "model": "claude-opus-5-5",
+      "turn": 0,
+      "usd": 0.058,
+      "input": 1000,
+      "output": 300,
+      "cacheWrite1h": 6000
+    },
+    {
+      "id": "msg_sw_02",
+      "at": "2026-09-23T10:00:10Z",
+      "model": "claude-opus-5-5",
+      "turn": 0,
+      "usd": 0.0088,
+      "input": 100,
+      "output": 150,
+      "cacheRead": 7000,
+      "cacheWrite1h": 500
+    },
+    {
+      "id": "msg_sw_p1",
+      "at": "2026-09-23T10:00:17Z",
+      "model": "claude-sonnet-5-5",
+      "agentId": "a23e0c0de0000001",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.02035,
+      "input": 500,
+      "output": 60,
+      "cacheWrite5m": 7500
+    },
+    {
+      "id": "msg_sw_a1",
+      "at": "2026-09-23T10:00:22Z",
+      "model": "claude-sonnet-5-5",
+      "agentId": "a23e0c0de0000002",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.03035,
+      "input": 500,
+      "output": 60,
+      "cacheWrite5m": 11500
+    },
+    {
+      "id": "msg_sw_p2",
+      "at": "2026-09-23T10:00:40Z",
+      "model": "claude-sonnet-5-5",
+      "agentId": "a23e0c0de0000001",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.00945,
+      "input": 300,
+      "output": 300,
+      "cacheRead": 8000,
+      "cacheWrite5m": 1700
+    },
+    {
+      "id": "msg_sw_w1_1",
+      "at": "2026-09-23T10:00:45Z",
+      "model": "claude-haiku-4-5-20251001",
+      "agentId": "a23e0c0de0000003",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.05025,
+      "input": 1000,
+      "output": 100,
+      "cacheWrite5m": 39000
+    },
+    {
+      "id": "msg_sw_w2_1",
+      "at": "2026-09-23T10:00:46Z",
+      "model": "claude-haiku-4-5-20251001",
+      "agentId": "a23e0c0de0000004",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.010125,
+      "input": 500,
+      "output": 50,
+      "cacheWrite5m": 7500
+    },
+    {
+      "id": "msg_sw_w3_1",
+      "at": "2026-09-23T10:00:48Z",
+      "model": "claude-haiku-4-5-20251001",
+      "agentId": "a23e0c0de0000005",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.0565,
+      "input": 1000,
+      "output": 100,
+      "cacheWrite5m": 44000
+    },
+    {
+      "id": "msg_sw_a2",
+      "at": "2026-09-23T10:00:50Z",
+      "model": "claude-sonnet-5-5",
+      "agentId": "a23e0c0de0000002",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.00975,
+      "input": 300,
+      "output": 250,
+      "cacheRead": 12000,
+      "cacheWrite5m": 1700
+    },
+    {
+      "id": "msg_sw_w4_1",
+      "at": "2026-09-23T10:00:50Z",
+      "model": "claude-haiku-4-5-20251001",
+      "agentId": "a23e0c0de0000006",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.007575,
+      "input": 500,
+      "output": 40,
+      "cacheWrite5m": 5500
+    },
+    {
+      "id": "msg_sw_c1",
+      "at": "2026-09-23T10:00:58Z",
+      "model": "claude-haiku-4-5-20251001",
+      "agentId": "a23e0c0de0000008",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.04525,
+      "input": 1000,
+      "output": 100,
+      "cacheWrite5m": 35000
+    },
+    {
+      "id": "msg_sw_s1",
+      "at": "2026-09-23T10:01:00Z",
+      "model": "claude-haiku-4-5-20251001",
+      "agentId": "a23e0c0de0000009",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.03145,
+      "input": 800,
+      "output": 80,
+      "cacheWrite5m": 24200
+    },
+    {
+      "id": "msg_sw_w3_2",
+      "at": "2026-09-23T10:01:40Z",
+      "model": "claude-haiku-4-5-20251001",
+      "agentId": "a23e0c0de0000005",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.011075,
+      "input": 300,
+      "output": 80,
+      "cacheRead": 45000,
+      "cacheWrite5m": 4700
+    },
+    {
+      "id": "msg_sw_w4_2",
+      "at": "2026-09-23T10:01:45Z",
+      "model": "claude-haiku-4-5-20251001",
+      "agentId": "a23e0c0de0000006",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.003375,
+      "input": 100,
+      "output": 60,
+      "cacheRead": 6000,
+      "cacheWrite5m": 1900
+    },
+    {
+      "id": "msg_sw_w1_2",
+      "at": "2026-09-23T10:02:10Z",
+      "model": "claude-haiku-4-5-20251001",
+      "agentId": "a23e0c0de0000003",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.0081,
+      "input": 200,
+      "output": 80,
+      "cacheRead": 40000,
+      "cacheWrite5m": 2800
+    },
+    {
+      "id": "msg_sw_s2",
+      "at": "2026-09-23T10:02:15Z",
+      "model": "claude-haiku-4-5-20251001",
+      "agentId": "a23e0c0de0000009",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.0092,
+      "input": 200,
+      "output": 100,
+      "cacheRead": 25000,
+      "cacheWrite5m": 4800
+    },
+    {
+      "id": "msg_sw_w2_2",
+      "at": "2026-09-23T10:02:18Z",
+      "model": "claude-haiku-4-5-20251001",
+      "agentId": "a23e0c0de0000004",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.00625,
+      "input": 200,
+      "output": 100,
+      "cacheRead": 8000,
+      "cacheWrite5m": 3800
+    },
+    {
+      "id": "msg_sw_a3",
+      "at": "2026-09-23T10:02:25Z",
+      "model": "claude-sonnet-5-5",
+      "agentId": "a23e0c0de0000002",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.0062,
+      "input": 200,
+      "output": 100,
+      "cacheRead": 14000,
+      "cacheWrite5m": 800
+    },
+    {
+      "id": "msg_sw_w3_3",
+      "at": "2026-09-23T10:02:30Z",
+      "model": "claude-haiku-4-5-20251001",
+      "agentId": "a23e0c0de0000005",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.0115,
+      "input": 200,
+      "output": 60,
+      "cacheRead": 50000,
+      "cacheWrite5m": 4800
+    },
+    {
+      "id": "msg_sw_c2",
+      "at": "2026-09-23T10:02:55Z",
+      "model": "claude-haiku-4-5-20251001",
+      "agentId": "a23e0c0de0000008",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.014275,
+      "input": 300,
+      "output": 150,
+      "cacheRead": 36000,
+      "cacheWrite5m": 7700
+    },
+    {
+      "id": "msg_sw_a4",
+      "at": "2026-09-23T10:03:05Z",
+      "model": "claude-sonnet-5-5",
+      "agentId": "a23e0c0de0000002",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.0074,
+      "input": 200,
+      "output": 200,
+      "cacheRead": 15000,
+      "cacheWrite5m": 800
+    },
+    {
+      "id": "msg_sw_l1",
+      "at": "2026-09-23T10:03:12Z",
+      "model": "claude-haiku-4-5-20251001",
+      "agentId": "a23e0c0de0000010",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.007625,
+      "input": 500,
+      "output": 50,
+      "cacheWrite5m": 5500
+    },
+    {
+      "id": "msg_sw_w1_3",
+      "at": "2026-09-23T10:03:28Z",
+      "model": "claude-haiku-4-5-20251001",
+      "agentId": "a23e0c0de0000003",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.0075,
+      "input": 200,
+      "output": 150,
+      "cacheRead": 43000,
+      "cacheWrite5m": 1800
+    },
+    {
+      "id": "msg_sw_w3_4",
+      "at": "2026-09-23T10:03:38Z",
+      "model": "claude-haiku-4-5-20251001",
+      "agentId": "a23e0c0de0000005",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.012175,
+      "input": 300,
+      "output": 200,
+      "cacheWrite5m": 8700
+    },
+    {
+      "id": "msg_sw_p3",
+      "at": "2026-09-23T10:04:05Z",
+      "model": "claude-sonnet-5-5",
+      "agentId": "a23e0c0de0000001",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.01,
+      "input": 500,
+      "output": 200,
+      "cacheRead": 10000,
+      "cacheWrite5m": 2000
+    },
+    {
+      "id": "msg_sw_w5_1",
+      "at": "2026-09-23T10:04:14Z",
+      "model": "claude-haiku-4-5-20251001",
+      "agentId": "a23e0c0de0000007",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.0077,
+      "input": 400,
+      "output": 60,
+      "cacheWrite5m": 5600
+    },
+    {
+      "id": "msg_sw_l2",
+      "at": "2026-09-23T10:04:48Z",
+      "model": "claude-haiku-4-5-20251001",
+      "agentId": "a23e0c0de0000010",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.002225,
+      "input": 100,
+      "output": 80,
+      "cacheRead": 6000,
+      "cacheWrite5m": 900
+    },
+    {
+      "id": "msg_sw_a5",
+      "at": "2026-09-23T10:04:55Z",
+      "model": "claude-sonnet-5-5",
+      "agentId": "a23e0c0de0000002",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.0068,
+      "input": 200,
+      "output": 120,
+      "cacheRead": 16000,
+      "cacheWrite5m": 800
+    },
+    {
+      "id": "msg_sw_w5_2",
+      "at": "2026-09-23T10:05:12Z",
+      "model": "claude-haiku-4-5-20251001",
+      "agentId": "a23e0c0de0000007",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.001575,
+      "input": 100,
+      "output": 100,
+      "cacheRead": 6000,
+      "cacheWrite5m": 300
+    },
+    {
+      "id": "msg_sw_p4",
+      "at": "2026-09-23T10:05:25Z",
+      "model": "claude-sonnet-5-5",
+      "agentId": "a23e0c0de0000001",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.00885,
+      "input": 300,
+      "output": 400,
+      "cacheRead": 12500,
+      "cacheWrite5m": 700
+    },
+    {
+      "id": "msg_sw_p5",
+      "at": "2026-09-23T10:05:35Z",
+      "model": "claude-sonnet-5-5",
+      "agentId": "a23e0c0de0000001",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.00655,
+      "input": 300,
+      "output": 150,
+      "cacheRead": 13500,
+      "cacheWrite5m": 700
+    },
+    {
+      "id": "msg_sw_03",
+      "at": "2026-09-23T10:05:42Z",
+      "model": "claude-opus-5-5",
+      "turn": 1,
+      "usd": 0.0125,
+      "input": 100,
+      "output": 250,
+      "cacheRead": 7500,
+      "cacheWrite1h": 700
+    },
+    {
+      "id": "msg_sw_a6",
+      "at": "2026-09-23T10:09:32Z",
+      "model": "claude-sonnet-5-5",
+      "agentId": "a23e0c0de0000002",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.00605,
+      "input": 200,
+      "output": 150,
+      "cacheRead": 17000,
+      "cacheWrite5m": 300
+    },
+    {
+      "id": "msg_sw_a7",
+      "at": "2026-09-23T10:09:37Z",
+      "model": "claude-sonnet-5-5",
+      "agentId": "a23e0c0de0000002",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.0053,
+      "input": 100,
+      "output": 60,
+      "cacheRead": 17500,
+      "cacheWrite5m": 400
+    },
+    {
+      "id": "msg_sw_c3",
+      "at": "2026-09-23T10:09:40Z",
+      "model": "claude-haiku-4-5-20251001",
+      "agentId": "a23e0c0de0000008",
+      "turn": 0,
+      "agentTurn": 1,
+      "usd": 0.056675,
+      "input": 300,
+      "output": 100,
+      "cacheWrite5m": 44700
+    },
+    {
+      "id": "msg_sw_c4",
+      "at": "2026-09-23T10:10:28Z",
+      "model": "claude-haiku-4-5-20251001",
+      "agentId": "a23e0c0de0000008",
+      "turn": 0,
+      "agentTurn": 1,
+      "usd": 0.0077,
+      "input": 200,
+      "output": 150,
+      "cacheRead": 45000,
+      "cacheWrite5m": 1800
+    },
+    {
+      "id": "msg_sw_a8",
+      "at": "2026-09-23T10:10:36Z",
+      "model": "claude-sonnet-5-5",
+      "agentId": "a23e0c0de0000002",
+      "turn": 0,
+      "agentTurn": 0,
+      "usd": 0.00775,
+      "input": 200,
+      "output": 300,
+      "cacheRead": 18000,
+      "cacheWrite5m": 300
+    },
+    {
+      "id": "msg_sw_04",
+      "at": "2026-09-23T10:10:46Z",
+      "model": "claude-opus-5-5",
+      "turn": 2,
+      "usd": 0.01444,
+      "input": 100,
+      "output": 300,
+      "cacheRead": 8200,
+      "cacheWrite1h": 800
+    },
+    {
+      "id": "msg_sw_05",
+      "at": "2026-09-23T10:17:02Z",
+      "model": "claude-opus-5-5",
+      "turn": 3,
+      "usd": 0.0076,
+      "input": 100,
+      "output": 150,
+      "cacheRead": 9000,
+      "cacheWrite1h": 300
+    },
+    {
+      "id": "msg_sw_06",
+      "at": "2026-09-23T10:17:08Z",
+      "model": "claude-opus-5-5",
+      "turn": 3,
+      "usd": 0.00586,
+      "input": 100,
+      "output": 100,
+      "cacheRead": 9300,
+      "cacheWrite1h": 200
+    },
+    {
+      "id": "msg_sw_a9",
+      "at": "2026-09-23T10:17:10Z",
+      "model": "claude-sonnet-5-5",
+      "agentId": "a23e0c0de0000002",
+      "turn": 0,
+      "agentTurn": 1,
+      "usd": 0.0471,
+      "input": 300,
+      "output": 100,
+      "cacheWrite5m": 18200
+    },
+    {
+      "id": "msg_sw_a10",
+      "at": "2026-09-23T10:17:28Z",
+      "model": "claude-sonnet-5-5",
+      "agentId": "a23e0c0de0000002",
+      "turn": 0,
+      "agentTurn": 1,
+      "usd": 0.00685,
+      "input": 200,
+      "output": 200,
+      "cacheRead": 18500,
+      "cacheWrite5m": 300
+    },
+    {
+      "id": "msg_sw_07",
+      "at": "2026-09-23T10:17:34Z",
+      "model": "claude-opus-5-5",
+      "turn": 4,
+      "usd": 0.0095,
+      "input": 100,
+      "output": 200,
+      "cacheRead": 9500,
+      "cacheWrite1h": 400
+    },
+    {
+      "id": "msg_sw_08",
+      "at": "2026-09-23T10:33:02Z",
+      "model": "claude-opus-5-5",
+      "turn": 5,
+      "usd": 0.01678,
+      "input": 100,
+      "output": 400,
+      "cacheRead": 9900,
+      "cacheWrite1h": 800
+    }
+  ],
+  "diagnostics": {}
+}

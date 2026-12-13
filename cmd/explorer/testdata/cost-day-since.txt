@@ -1,5 +1,6 @@
 Cost by day  (since Sep 15)
 DAY         SESSIONS     COST  REPORTED  ATTRIBUTED
+2026-09-23         1   $0.690        $0      $0.690
 2026-09-22         2   $0.025        $0      $0.025
 2026-09-21         1   $0.011        $0      $0.011
 2026-09-20         1   $0.027        $0      $0.027
@@ -8,7 +9,8 @@ DAY         SESSIONS     COST  REPORTED  ATTRIBUTED
 2026-09-17         1   $0.014        $0      $0.014
 2026-09-16         1   $0.117    $0.117          $0
 2026-09-15         1   $0.014    $0.014          $0
-TOTAL              9   $0.237    $0.131      $0.106
+TOTAL             10   $0.927    $0.131      $0.796
 
-Of $0.237: $0.131 (55%) was reported by the harness itself; $0.106 (45%) is recomputed from tokens where it reported nothing.
-Sessions: 1 exact, 0 partial, 7 estimated; plus 1 scripted run, counting any that made no API call  (exact: fully reported; partial: some spend outside the reported windows; estimated: nothing reported; recorded: the harness's own per-call figures, no total; unknown: work but no billed message, cost shown as —, not counted)
+Of $0.927: $0.131 (14%) was reported by the harness itself; $0.796 (86%) is recomputed from tokens where it reported nothing.
+Compaction calls, estimated: $0.0058 for 1 compaction. $0.0058 of it is in no figure above (outside every reported window).
+Sessions: 1 exact, 0 partial, 8 estimated; plus 1 scripted run, counting any that made no API call  (exact: fully reported; partial: some spend outside the reported windows; estimated: nothing reported; recorded: the harness's own per-call figures, no total; unknown: work but no billed message, cost shown as —, not counted)

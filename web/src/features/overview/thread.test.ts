@@ -124,6 +124,15 @@ describe('agentThread', () => {
     expect(t[0].request).toBe('Review the diff')
   })
 
+  test("a sub-agent's own sub-agent was asked by the agent that launched it", () => {
+    const solo = agentThread(agent({ prompt: 'Scan', startedAt: at(0) }), 0, 'auditor')
+    expect(solo[0].from).toBe('auditor')
+    const a = agent({
+      turns: [aturn(0, { prompt: 'Check' }), aturn(1, { origin: 'peer', prompt: 'Again' })],
+    })
+    expect(agentThread(a, 0, 'auditor').map((x) => x.from)).toEqual(['auditor', 'auditor'])
+  })
+
   test('an encrypted prompt is flagged, with no text', () => {
     const t = agentThread(agent({ promptEncrypted: true, turns: [aturn(0, { promptEncrypted: true })] }), 0)
     expect(t[0].encrypted).toBe(true)

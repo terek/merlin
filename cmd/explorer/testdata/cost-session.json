@@ -2,6 +2,23 @@
   "by": "session",
   "rows": [
     {
+      "key": "23232323-0000-4000-8000-000000000001",
+      "harness": "claude",
+      "label": "plan the migration and audit the config",
+      "sessions": 1,
+      "totalUSD": 0.6903300000000001,
+      "reportedUSD": 0,
+      "attributedUSD": 0.6903300000000001,
+      "compactions": {
+        "calls": 1,
+        "cold": 0,
+        "usd": 0.005795,
+        "warmUSD": 0.005795,
+        "uncoveredUSD": 0.005795
+      },
+      "flag": "estimated"
+    },
+    {
       "key": "16161616-0000-4000-8000-000000000001",
       "harness": "claude",
       "label": "plan the billing module",
@@ -366,18 +383,18 @@
     }
   ],
   "total": {
-    "totalUSD": 0.6375100000000002,
+    "totalUSD": 1.3278400000000001,
     "reportedUSD": 0.1311,
-    "attributedUSD": 0.50641,
+    "attributedUSD": 1.19674,
     "compactions": {
-      "calls": 3,
+      "calls": 4,
       "cold": 0,
-      "usd": 0.06896,
-      "warmUSD": 0.06896,
-      "uncoveredUSD": 0.06896
+      "usd": 0.074755,
+      "warmUSD": 0.074755,
+      "uncoveredUSD": 0.074755
     }
   },
-  "sessions": 35,
+  "sessions": 36,
   "unpriced": [
     {
       "model": "claude-nova-9-9",
@@ -389,7 +406,7 @@
   "backing": {
     "exact": 1,
     "partial": 0,
-    "estimated": 33,
+    "estimated": 34,
     "scriptedRuns": 1
   }
 }

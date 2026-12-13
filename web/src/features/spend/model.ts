@@ -422,11 +422,21 @@ export interface AgentCompaction {
   turn: number
 }
 
-/** One piece of work handed to an agent, from the message that started it to its report. */
+/**
+ * One piece of work handed to an agent, from the message that started it to its report. A unit of
+ * an agent the main session launched is in `SpendModel.units`, its `bucket` holds the agent's
+ * sub-agents' calls too, and it sits in a column. A unit of an agent another agent launched (it has
+ * `parent`) is in `SpendModel.nestedUnits` only: its `bucket` is its own calls, and no column
+ * counts it.
+ */
 export interface Unit {
   id: string
-  /** The agent the main session launched; its own sub-agents are inside the unit. */
+  /** The agent whose work it is. For a root unit, its own sub-agents are inside the unit. */
   agent: Agent
+  /** Set on the work of an agent another agent launched: that agent (the one whose row it is under). */
+  parent?: Agent
+  /** ... and the piece of the parent's work that was running when it was launched. */
+  parentUnit?: Unit
   /** 1 for the launch, 2 for the first later message it was sent, ... */
   ordinal: number
   /** How many units the agent has. */
@@ -453,10 +463,15 @@ export interface Unit {
   /** Nobody sent it: a notification from the agent's own background work woke it after it reported. */
   woken: boolean
   bucket: Bucket
-  /** Its own sub-agents: their dollars (inside `bucket.usd`) and who they were. */
+  /**
+   * Its sub-agents and their dollars. A root unit: every agent below its agent, at any depth, and
+   * their dollars (inside `bucket.usd`). A nested unit: the agents it launched in this piece (and
+   * those folded into its lane, workflow agents), with what they and their own sub-agents spent,
+   * on top of `bucket.usd`, which is only its own calls.
+   */
   nestedUSD: number
   nested: Agent[]
-  /** Compactions of its agent's (or its sub-agents') conversations while it ran, in time order. */
+  /** Compactions of its agent's (a root unit: its sub-agents' too) conversations while it ran, in time order. */
   compactions: AgentCompaction[]
 }
 
@@ -517,16 +532,26 @@ export interface Decision {
   agentCompactions: Compaction[]
 }
 
-/** An agent the main session launched, with its pieces of work. */
+/**
+ * An agent with its pieces of work: one row per agent at any depth. `usd` is what the units hold:
+ * a root agent's includes its sub-agents', a nested one's is its own.
+ */
 export interface Row {
   agent: Agent
+  /** The agent that launched it, when it was not the main session. */
+  parent?: Agent
   units: Unit[]
   usd: number
 }
 
 export interface SpendModel {
   cols: Col[]
+  /** The pieces of work of the agents the main session launched. Nothing sums over these and the nested ones. */
   units: Unit[]
+  /** The pieces of work of agents other agents launched: not in `units`, not in any column. */
+  nestedUnits: Unit[]
+  /** Every unit by id, nested ones too. */
+  unitsById: Map<string, Unit>
   rows: Row[]
   decisions: Decision[]
   /** This session's own spend: steps plus units, inherited turns left out. */
@@ -627,6 +652,42 @@ export function unitParts(u: Unit, split: Split): Part[] {
 }
 
 const runAgentId = (runId: string) => `run:${runId}`
+const isRunAgent = (a: Agent) => a.runId !== undefined && a.id === runAgentId(a.runId)
+
+/**
+ * The agent whose row (lane) an agent's calls are drawn in. Every agent has its own, whatever its
+ * depth, except two kinds that fold into another's: a compaction call into the agent that made
+ * it, and an agent of a workflow run into the run (the outermost one, when a run's agent started
+ * another: a run is one piece of work, its agents are inside). A compaction call with no known
+ * parent is its own owner; it has no row, its calls are the main agent's compaction calls.
+ */
+export function ownerOf(a: Agent, byId: ReadonlyMap<string, Agent>): Agent {
+  const seen = new Set<string>()
+  let base = a
+  while (base.kind === 'compact' && base.parentAgentId !== null && !seen.has(base.id)) {
+    seen.add(base.id)
+    const p = byId.get(base.parentAgentId)
+    if (!p) break
+    base = p
+  }
+  let owner = base
+  let cur = base
+  while (cur.parentAgentId !== null && !seen.has(cur.id)) {
+    seen.add(cur.id)
+    const p = byId.get(cur.parentAgentId)
+    if (!p) break
+    if (isRunAgent(p)) owner = p
+    cur = p
+  }
+  return owner
+}
+
+/** The row an agent's row hangs under: the owner of the agent that launched it. Undefined for the main session's own. */
+export function parentOwnerOf(o: Agent, byId: ReadonlyMap<string, Agent>): Agent | undefined {
+  const p = o.parentAgentId === null ? undefined : byId.get(o.parentAgentId)
+  const q = p ? ownerOf(p, byId) : undefined
+  return q === o ? undefined : q
+}
 
 function mkUnit(a: Agent, k: number, startMs: number, asked: string, from?: string): Unit {
   return {
@@ -733,8 +794,12 @@ export function buildSpend(detail: SessionDetail): SpendModel {
   const place = (turn: number | undefined, at: number) =>
     turn !== undefined && turn >= 0 && turn < n ? turn : Number.isFinite(at) ? turnAt(starts, at) : 0
 
-  // ---- who launched whom: every agent belongs to the one the main session launched
+  // ---- who launched whom: every agent belongs to the one the main session launched (its root),
+  // and has a row of its own (its owner) unless it is folded into another's
+  const rootCache = new Map<string, Agent>()
   const rootOf = (a: Agent): Agent => {
+    const hit = rootCache.get(a.id)
+    if (hit) return hit
     const seen = new Set<string>()
     let cur = a
     while (cur.parentAgentId !== null && !seen.has(cur.id)) {
@@ -743,7 +808,17 @@ export function buildSpend(detail: SessionDetail): SpendModel {
       if (!p) break
       cur = p
     }
+    rootCache.set(a.id, cur)
     return cur
+  }
+  const ownerCache = new Map<string, Agent>()
+  const owner = (a: Agent): Agent => {
+    let o = ownerCache.get(a.id)
+    if (!o) {
+      o = ownerOf(a, agentsById)
+      ownerCache.set(a.id, o)
+    }
+    return o
   }
   const firstBilled = new Map<string, number>()
   for (const m of messages) if (m.agentId && !firstBilled.has(m.agentId)) firstBilled.set(m.agentId, ms(m.at))
@@ -753,8 +828,10 @@ export function buildSpend(detail: SessionDetail): SpendModel {
   // ---- units: one per turn of the agent's work (from an older daemon: one per message it was sent)
   const unitsOf = new Map<string, Unit[]>()
   const byTurns = new Set<string>()
-  const rootAgents = agents.filter((a) => rootOf(a) === a && a.kind !== 'compact')
-  for (const a of rootAgents) {
+  // every agent with a row of its own has pieces of work: the ones the main session launched and
+  // the ones other agents launched
+  const owners = agents.filter((a) => owner(a) === a && a.kind !== 'compact')
+  for (const a of owners) {
     if (fromMessages && a.turns?.length) {
       byTurns.add(a.id)
       unitsOf.set(
@@ -781,7 +858,7 @@ export function buildSpend(detail: SessionDetail): SpendModel {
     ])
   }
   // an agent that left no record has no message to give its piece of work an end: the span is its own
-  for (const a of rootAgents) {
+  for (const a of owners) {
     const end = ms(a.endedAt)
     if (a.unrecorded && Number.isFinite(end)) for (const u of unitsOf.get(a.id) ?? []) u.endMs = Math.max(u.endMs, end)
   }
@@ -794,6 +871,8 @@ export function buildSpend(detail: SessionDetail): SpendModel {
   }
 
   // ---- the messages
+  // what each agent itself spent: the sub-agent figures of a nested piece of work are made of it
+  const spent = new Map<string, number>()
   if (fromMessages && n > 0) {
     const fits = fitPrices(messages)
     // each agent's previous message that read or wrote a prompt (not a synthetic one)
@@ -812,15 +891,24 @@ export function buildSpend(detail: SessionDetail): SpendModel {
         addMessage(a ? c.compact : c.step, m, fit, prev)
         continue
       }
-      // an agent's own sub-agent counts where it was spawned: the unit is atomic
-      const own = a === root && byTurns.has(a.id) && m.agentTurn !== undefined
-      const u = own ? unitsOf.get(a.id)?.[m.agentTurn ?? 0] : unitAt(root, a === root ? at : bornAt(a, at))
-      if (!u) continue
-      addMessage(u.bucket, m, fit, prev)
-      u.endMs = Number.isFinite(u.endMs) ? Math.max(u.endMs, at) : at
+      // The call is paid for in its own row's piece of work: the one the agent's turn says, or
+      // (an agent folded into the row: a compaction call, a workflow agent) the one it was started in.
+      const own = owner(a)
+      const ownU =
+        a === own && byTurns.has(a.id) && m.agentTurn !== undefined
+          ? unitsOf.get(a.id)?.[m.agentTurn ?? 0]
+          : unitAt(own, a === own ? at : bornAt(a, at))
+      // ... and in the piece of the agent the main session launched, whose sub-agent it is: the unit is atomic
+      const rootU = root === own ? ownU : unitAt(root, a === root ? at : bornAt(a, at))
+      if (!ownU || !rootU) continue
+      spent.set(a.id, (spent.get(a.id) ?? 0) + m.usd)
+      for (const u of ownU === rootU ? [ownU] : [ownU, rootU]) {
+        addMessage(u.bucket, m, fit, prev)
+        u.endMs = Number.isFinite(u.endMs) ? Math.max(u.endMs, at) : at
+      }
       if (a !== root) {
-        u.nestedUSD += m.usd
-        if (!u.nested.includes(a)) u.nested.push(a)
+        rootU.nestedUSD += m.usd
+        if (!rootU.nested.includes(a)) rootU.nested.push(a)
       }
     }
     // a sub-agent that left no record has no message to join its piece of work by: it joins by its start
@@ -846,6 +934,7 @@ export function buildSpend(detail: SessionDetail): SpendModel {
       }
       const u = unitsOf.get(root.id)?.[0]
       if (!u) continue
+      spent.set(a.id, a.cost.usd)
       u.bucket.usd += a.cost.usd
       u.bucket.byClass.output += a.cost.usd
       if (a === root) u.endMs = Number.isFinite(ms(a.endedAt)) ? ms(a.endedAt) : u.endMs
@@ -853,6 +942,24 @@ export function buildSpend(detail: SessionDetail): SpendModel {
         u.nestedUSD += a.cost.usd
         u.nested.push(a)
       }
+      // a nested agent's row holds its own cost
+      const own = owner(a)
+      const ownU = own === root ? undefined : unitsOf.get(own.id)?.[0]
+      if (ownU) {
+        ownU.bucket.usd += a.cost.usd
+        ownU.bucket.byClass.output += a.cost.usd
+        if (a === own) ownU.endMs = Number.isFinite(ms(a.endedAt)) ? ms(a.endedAt) : ownU.endMs
+      }
+    }
+  }
+  // what an agent and everything below it spent
+  const subtree = new Map<string, number>()
+  for (const [id, usd] of spent) {
+    const seen = new Set<string>()
+    for (let cur = agentsById.get(id); cur && !seen.has(cur.id); ) {
+      seen.add(cur.id)
+      subtree.set(cur.id, (subtree.get(cur.id) ?? 0) + usd)
+      cur = cur.parentAgentId === null ? undefined : agentsById.get(cur.parentAgentId)
     }
   }
 
@@ -881,17 +988,23 @@ export function buildSpend(detail: SessionDetail): SpendModel {
     }
   }
   const units: Unit[] = []
+  const nestedUnits: Unit[] = []
   const rows: Row[] = []
   if (n > 0) {
-    for (const a of rootAgents) {
+    const keptOf = new Map<string, Unit[]>()
+    // agents with compactions: each belongs to the piece of work of its row that was running
+    const compacting = agents.filter((x) => x.kind !== 'compact' && x.compactions?.length)
+    for (const a of owners) {
+      const isRoot = rootOf(a) === a
       // a later message that started no work of its own is not a unit
       const kept = (unitsOf.get(a.id) ?? []).filter((u, k) => k === 0 || u.bucket.messages > 0)
+      keptOf.set(a.id, kept)
       const named = [...new Set([...(reportsById.get(a.id) ?? []), ...((a.name && reports.get(a.name)) || [])])].sort(
         (x, y) => x - y,
       )
-      // an agent's compactions (its sub-agents' too) belong to the piece of work that was running
-      for (const x of agents) {
-        if (x.kind === 'compact' || rootOf(x) !== a) continue
+      // a root's compactions (its sub-agents' too) belong to the piece of work that was running; a nested row's are its own
+      for (const x of compacting) {
+        if (isRoot ? rootOf(x) !== a : owner(x) !== a) continue
         for (const cp of x.compactions ?? []) {
           const at = ms(cp.at)
           let u = kept[0]
@@ -904,7 +1017,14 @@ export function buildSpend(detail: SessionDetail): SpendModel {
         const next = kept[k + 1]
         u.ordinal = k + 1
         u.of = kept.length
-        u.launch = place(u.root ?? (k === 0 ? a.spawnTurn : undefined), u.startMs)
+        // a nested agent's spawn turn is its root's: its work belongs to the main turn running when it began
+        u.launch = place(u.root ?? (k === 0 && isRoot ? a.spawnTurn : undefined), u.startMs)
+        if (!isRoot) {
+          // no column counts it, and nobody "reports" to the main session: to its parent, when it ended
+          u.returned = !!next || a.status === 'completed'
+          u.ret = Math.max(u.launch, place(undefined, u.endMs))
+          return
+        }
         const until = next ? next.startMs : Number.POSITIVE_INFINITY
         const arrivals = named.filter((i) => i >= u.launch && starts[i] >= u.startMs && starts[i] < until)
         let ret = arrivals.length ? arrivals[arrivals.length - 1] : place(undefined, u.endMs)
@@ -919,10 +1039,46 @@ export function buildSpend(detail: SessionDetail): SpendModel {
         units.push(u)
         for (const i of u.reports) cols[i].arrived.push(u)
       })
-      const mine = kept.filter((u) => !cols[u.launch].inherited)
+    }
+    // the piece of an agent's work that was running at a time
+    const keptAt = (o: Agent, at: number): Unit | undefined => {
+      const list = keptOf.get(o.id)
+      let u = list?.[0]
+      for (const v of list ?? []) if (v.startMs <= at) u = v
+      return u
+    }
+    // who launched whom: the nested agents' pieces of work hang under the parent's piece that was running
+    for (const a of owners) {
+      const parent = parentOwnerOf(a, agentsById)
+      if (!parent || rootOf(a) === a) continue
+      const pu = keptAt(parent, bornAt(a, Number.NaN))
+      for (const u of keptOf.get(a.id) ?? []) {
+        u.parent = parent
+        u.parentUnit = pu
+      }
+      // a root's piece lists every agent below it already (their dollars are in its bucket)
+      if (pu && rootOf(parent) !== parent) {
+        if (!pu.nested.includes(a)) pu.nested.push(a)
+        pu.nestedUSD += subtree.get(a.id) ?? 0
+      }
+    }
+    // agents folded into a nested row (workflow agents, compaction calls): its sub-agents too
+    for (const f of agents) {
+      const o = owner(f)
+      if (o === f || rootOf(o) === o) continue
+      const ou = keptAt(o, bornAt(f, Number.NaN))
+      if (ou && !ou.nested.includes(f)) {
+        ou.nested.push(f)
+        ou.nestedUSD += spent.get(f.id) ?? 0
+      }
+    }
+    for (const a of owners) {
+      const mine = (keptOf.get(a.id) ?? []).filter((u) => !cols[u.launch].inherited)
       if (mine.length === 0) continue
+      if (rootOf(a) !== a) nestedUnits.push(...mine)
       rows.push({
         agent: a,
+        parent: rootOf(a) === a ? undefined : parentOwnerOf(a, agentsById),
         units: mine,
         usd: mine.reduce((s, u) => s + u.bucket.usd, 0),
       })
@@ -1036,6 +1192,8 @@ export function buildSpend(detail: SessionDetail): SpendModel {
   return {
     cols,
     units,
+    nestedUnits,
+    unitsById: new Map([...units, ...nestedUnits].map((u) => [u.id, u])),
     rows,
     decisions,
     total: stepsUSD + unitsUSD,
@@ -1050,6 +1208,20 @@ export function buildSpend(detail: SessionDetail): SpendModel {
     fromMessages,
     agentsById,
   }
+}
+
+/**
+ * The piece of work an agent's id opens: its own (the first), or, for an agent that has no row of its
+ * own (a workflow's agent, a compaction call), the piece of the nearest agent's row it is inside:
+ * a nested one's before the one of the agent the main session launched.
+ */
+export function unitOfAgent(m: Pick<SpendModel, 'units' | 'nestedUnits'>, id: string): Unit | undefined {
+  const all = [...m.units, ...m.nestedUnits]
+  return (
+    all.find((u) => u.agent.id === id) ??
+    m.nestedUnits.find((u) => u.nested.some((a) => a.id === id)) ??
+    m.units.find((u) => u.nested.some((a) => a.id === id))
+  )
 }
 
 /** How many agents of a piece of work (its own, and its sub-agents) left no record of their calls. */

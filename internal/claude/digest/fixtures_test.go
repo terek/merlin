@@ -470,3 +470,64 @@ func unmarkedSummary(c model.Compaction) string {
 	sb.WriteString(c.Summary[prev:])
 	return sb.String()
 }
+
+// Scenario 23: planner and auditor (depth 1) start workers (depth 2) that sit flat in the same
+// subagents/ directory; parentAgentId says who started whom.
+func TestNestedSwarmAgentTree(t *testing.T) {
+	const id = "23232323-0000-4000-8000-000000000001"
+	var d *model.SessionDigest
+	for _, src := range fixtureSources(t) {
+		if src.ID == id {
+			d = buildFixture(t, src)
+		}
+	}
+	if d == nil {
+		t.Fatalf("fixture session %s not found", id)
+	}
+	const planner, auditor, checker = "a23e0c0de0000001", "a23e0c0de0000002", "a23e0c0de0000008"
+	parent := map[string]string{ // agent -> parent ("" = the main agent)
+		planner: "", auditor: "",
+		"a23e0c0de0000003": planner, "a23e0c0de0000004": planner, "a23e0c0de0000005": planner,
+		"a23e0c0de0000006": planner, "a23e0c0de0000007": planner,
+		checker: auditor, "a23e0c0de0000009": auditor, "a23e0c0de0000010": auditor,
+	}
+	if len(d.Agents) != len(parent) {
+		t.Fatalf("agents = %d, want %d", len(d.Agents), len(parent))
+	}
+	byID := map[string]model.Agent{}
+	for _, a := range d.Agents {
+		byID[a.ID] = a
+		want, ok := parent[a.ID]
+		if !ok {
+			t.Errorf("unexpected agent %s", a.ID)
+			continue
+		}
+		switch {
+		case want == "" && (a.ParentAgentID != nil || a.Depth != 1):
+			t.Errorf("%s: parent %v depth %d, want main agent and depth 1", a.ID, a.ParentAgentID, a.Depth)
+		case want != "" && (a.ParentAgentID == nil || *a.ParentAgentID != want || a.Depth != 2):
+			t.Errorf("%s: parent %v depth %d, want %s and depth 2", a.ID, a.ParentAgentID, a.Depth, want)
+		}
+	}
+	if byID[planner].Name != "planner" || byID[auditor].Name != "auditor" || byID[checker].Name != "checker" {
+		t.Errorf("names: %q %q %q", byID[planner].Name, byID[auditor].Name, byID[checker].Name)
+	}
+	// checker was sent a second piece of work by auditor; auditor was woken by the main agent
+	if c := byID[checker]; len(c.Turns) != 2 || c.Turns[1].Origin != model.OriginPeer || !c.Addressable || len(c.Inbox) != 1 {
+		t.Errorf("checker turns %+v addressable %v inbox %+v", c.Turns, c.Addressable, c.Inbox)
+	}
+	if a := byID[auditor]; len(a.Turns) != 2 || !a.Addressable {
+		t.Errorf("auditor turns %+v addressable %v", a.Turns, a.Addressable)
+	}
+	if len(byID["a23e0c0de0000005"].Compactions) != 1 {
+		t.Errorf("worker compactions = %+v", byID["a23e0c0de0000005"].Compactions)
+	}
+	// the subtree of an agent is itself plus the workers it started
+	var kids float64
+	for id, p := range parent {
+		if p == planner {
+			kids += byID[id].Cost.USD
+		}
+	}
+	near(t, "planner subtree", byID[planner].SubtreeUSD, byID[planner].Cost.USD+kids)
+}

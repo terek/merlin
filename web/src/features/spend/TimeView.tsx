@@ -42,7 +42,7 @@ import {
 } from 'react'
 import type { SessionKey } from '../../api/types'
 import { callLine, idleText } from '../../lib/compaction'
-import { formatDuration, formatMoney, formatTokens } from '../../lib/format'
+import { formatDuration, formatMoney, formatTokens, plural } from '../../lib/format'
 import { modelLabel } from '../../lib/models'
 import { LockoutPattern, useLockoutId } from '../../ui'
 import { type LockoutSpan, lockoutTitle } from '../overview/windows'
@@ -87,6 +87,7 @@ import {
   slotLength,
   slotText,
   splitHeld,
+  subtreeTotals,
   swarmOfUnit,
   TIER_WEIGHT,
   type Timeline,
@@ -334,6 +335,8 @@ export function TimePlot({
   const axis = useMemo(() => timeAxis(axisSpans(tl), X0, X1), [tl, X1])
   // swarms (found on the whole timeline, so that a window keeps their ids) are one row each until opened
   const swarms = useMemo(() => findSwarms(timeline.lanes), [timeline])
+  // what each agent lane and everything launched below it spent (a lane's own spend is on its label)
+  const below = useMemo(() => subtreeTotals(tl.lanes), [tl])
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set())
   const pinned = selected?.kind === 'turn' ? selected : null
   const selectedUnit = selected?.kind === 'unit' ? selected : null
@@ -454,10 +457,22 @@ export function TimePlot({
   const mainRow = (branch: number) => layout.find((g) => g.row.main && g.row.branch === branch)
   const laneByName = new Map<string, { g: Layout; l: Lane }>()
   for (const g of layout) for (const l of g.full.lanes) if (l.agent?.name) laneByName.set(l.agent.name, { g, l })
-  /** The row and lane that sent a piece of work: the one its inbox names, else its branch's main row. */
+  /** The row and lane of the agent that launched an agent (a nested one), if it has a row of its own in the layout. */
+  const parentOf = (l: Lane): { g: Layout; l: Lane } | undefined => {
+    const up = l.parentKey ? fullLane.get(l.parentKey) : undefined
+    const g = up && l.parentKey ? hostRow(l.parentKey, l.branch) : undefined
+    return up && g && !g.row.main ? { g, l: up } : undefined
+  }
+  /**
+   * The row and lane that sent a piece of work: for the first piece of a nested agent, the agent that
+   * launched it; else the one its inbox names, else (for a nested agent) its parent, else its branch's main row.
+   */
   const senderOf = (l: Lane, u: Unit): { g: Layout; l: Lane } | undefined => {
+    const up = parentOf(l)
+    if (up && u.ordinal === 1) return up
     const named = u.from ? laneByName.get(u.from) : undefined
     if (named) return named
+    if (up) return up
     const g = mainRow(l.branch)
     return g ? { g, l: g.row.lanes[0] } : undefined
   }
@@ -513,9 +528,16 @@ export function TimePlot({
     }
     return null
   }
-  /** When each of a unit's reports came in: the start of the turn it began. */
+  /**
+   * When each of a unit's reports came in: the start of the turn it began; a nested agent reports to
+   * the agent that launched it, when its piece of work ended.
+   */
   const arrivals = (u: Unit) => {
-    const b = tree.branches.find((x) => x.model.units.includes(u))
+    if (u.parent) {
+      const t = u.endMs
+      return u.returned && Number.isFinite(t) && (range || (t >= tl.t0 && t <= tl.t1)) ? [t] : []
+    }
+    const b = tree.branches.find((x) => x.model.unitsById.get(u.id) === u)
     return u.reports
       .map((r) => ms(b?.model.cols[r]?.turn.startedAt))
       .filter((t) => Number.isFinite(t) && (range || (t >= tl.t0 && t <= tl.t1)))
@@ -759,8 +781,17 @@ export function TimePlot({
             // into the top label, else just under it, over the quiet spend lines
             const modelFits = !!modelText && b - modelX - 2 >= modelText.length * 4.9
             const modelY = g.base - top >= (text ? 27 : 18) ? g.base - 6 : g.base + 9
+            // a swarm's agents together; the agent's own sub-agents, with the spend of theirs, are in the tooltip
+            const sub = (l.swarm?.collapsed ? l.swarm.keys : [l.key]).reduce(
+              (t, k) => ({ usd: t.usd + (below.get(k)?.usd ?? 0), agents: t.agents + (below.get(k)?.agents ?? 0) }),
+              { usd: 0, agents: 0 },
+            )
+            const full =
+              sub.agents > 0
+                ? `${withModel} · ${formatMoney(sub.usd)} with its ${plural(sub.agents, 'sub-agent')}`
+                : withModel
             // a label left out (or the model, which is not in the top one) is still in the frame's tooltip
-            const tip = text !== withModel || !modelFits
+            const tip = text !== withModel || !modelFits || sub.agents > 0
             if (text)
               labels.push(
                 <text
@@ -827,7 +858,7 @@ export function TimePlot({
                     height={Math.max(0, g.base - top)}
                     fill="transparent"
                   >
-                    <title>{withModel}</title>
+                    <title>{full}</title>
                   </rect>
                 )}
                 {l.kind === 'fork' && <path d={`M${f1(a)} ${top}h7l-7 7z`} fill={color} />}
@@ -908,7 +939,7 @@ export function TimePlot({
         {l.swarm?.collapsed && l.swarm.envelope.length > 0 && (
           <path d={area(g, l.swarm.envelope)} fill={color} fillOpacity={0.12} />
         )}
-        {/* its own sub-agents' contexts */}
+        {/* the contexts of the agents folded into this lane: a workflow's agents, the members of a collapsed swarm */}
         {l.series
           .filter((s) => !s.own)
           .flatMap((s) =>
@@ -1474,7 +1505,8 @@ export function TimePlot({
               // work its own background tasks woke was sent by nobody: no line comes down to it
               const sender = u.woken || first ? undefined : senderOf(l, u)
               const from = sender?.g
-              const to = mainRow(l.branch)
+              // a report goes to the main agent's row, a nested agent's to the row of the agent that launched it
+              const to = u.parent ? parentOf(l)?.g : mainRow(l.branch)
               const [a] = uX(u)
               const fy = from ? from.base : g.top
               return (

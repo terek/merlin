@@ -1,8 +1,8 @@
 {
   "home": "$MERLIN_HOME",
-  "digests": 35,
-  "sessions": 35,
-  "interactive": 34,
+  "digests": 36,
+  "sessions": 36,
+  "interactive": 35,
   "background": 0,
   "scripted": 1,
   "sourceMissing": [],
@@ -23,7 +23,7 @@
     {
       "harness": "claude",
       "version": "2.1.200",
-      "sessions": 31,
+      "sessions": 32,
       "badLines": 1,
       "unknownTypes": {
         "hologram-state": 1
@@ -48,10 +48,10 @@
   "truncatedSessions": 2,
   "truncatedAgentMessages": 1,
   "catalog": {
-    "Sessions": 35,
+    "Sessions": 36,
     "Stubs": 0,
     "Scripted": 1,
-    "Messages": 124,
+    "Messages": 168,
     "SharedMessages": 13,
     "Links": 5,
     "CycleBreaks": 0,
@@ -59,15 +59,15 @@
     "OverheadClamped": 0,
     "ReportedUSD": 0.1311,
     "CoveredUSD": 0.1281,
-    "BestUSD": 0.63751,
+    "BestUSD": 1.3278400000000001,
     "SessionsUncover": 0,
-    "SessionsEstimate": 33,
+    "SessionsEstimate": 34,
     "SessionsUnknown": 0
   },
   "coverage": [
     {
       "harness": "claude",
-      "sessions": 35,
+      "sessions": 36,
       "states": {
         "absent": 1,
         "parsed": 30
@@ -77,19 +77,19 @@
           "capability": "session.project",
           "state": "parsed",
           "note": "cwd of the records",
-          "seen": 35
+          "seen": 36
         },
         {
           "capability": "session.title",
           "state": "parsed",
           "note": "ai-title and custom-title records",
-          "seen": 35
+          "seen": 36
         },
         {
           "capability": "session.gitBranch",
           "state": "parsed",
           "note": "gitBranch on records",
-          "seen": 35
+          "seen": 36
         },
         {
           "capability": "session.recaps",
@@ -101,18 +101,18 @@
         {
           "capability": "turns.userText",
           "state": "parsed",
-          "seen": 34
+          "seen": 35
         },
         {
           "capability": "turns.finalText",
           "state": "parsed",
-          "seen": 34
+          "seen": 35
         },
         {
           "capability": "turns.inbox",
           "state": "parsed",
           "note": "machine-delivered prompts taken apart (transcript-format.md 4a)",
-          "seen": 1
+          "seen": 2
         },
         {
           "capability": "turns.queued",
@@ -130,7 +130,7 @@
         {
           "capability": "tools.calls",
           "state": "parsed",
-          "seen": 26
+          "seen": 27
         },
         {
           "capability": "files.touched",
@@ -147,7 +147,7 @@
           "capability": "cost.perMessage",
           "state": "parsed",
           "note": "usage of assistant records",
-          "seen": 35
+          "seen": 36
         },
         {
           "capability": "cost.reported",
@@ -208,24 +208,24 @@
           "capability": "agents.tree",
           "state": "parsed",
           "note": "subagent files and workflow runs",
-          "seen": 10
+          "seen": 11
         },
         {
           "capability": "agents.nesting",
           "state": "parsed",
           "note": "spawnDepth and the parent chain",
-          "seen": 1
+          "seen": 2
         },
         {
           "capability": "agents.prompts",
           "state": "parsed",
-          "seen": 10
+          "seen": 11
         },
         {
           "capability": "agents.inbox",
           "state": "parsed",
           "note": "teammate messages, idle notices, task notifications",
-          "seen": 1
+          "seen": 2
         },
         {
           "capability": "lineage.fork",
@@ -683,6 +683,6 @@
   ],
   "largestGapsTranscriptAbove": [],
   "uncoveredUSD": 0,
-  "estimatedUSD": 0.5064100000000001,
+  "estimatedUSD": 1.1967400000000004,
   "largestSpendOutsideWindows": []
 }

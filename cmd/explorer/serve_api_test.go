@@ -31,11 +31,11 @@ func TestServeAPI(t *testing.T) {
 		list.Total = 0
 		json.NewDecoder(resp.Body).Decode(&list)
 		resp.Body.Close()
-		if resp.StatusCode == 200 && list.Total == 34 {
+		if resp.StatusCode == 200 && list.Total == 35 {
 			break
 		}
 		if time.Now().After(end) {
-			t.Fatalf("catalog has %d sessions, want 34\n%s", list.Total, p.stderr)
+			t.Fatalf("catalog has %d sessions, want 35\n%s", list.Total, p.stderr)
 		}
 	}
 

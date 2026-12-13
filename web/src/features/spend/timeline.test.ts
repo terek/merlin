@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Agent, AgentTurn, Job, Message, SessionDetail, Turn } from '../../api/types'
 import type { Col } from './model'
+import { resolveTarget } from './session'
 import {
   addCall,
   BREAK_BASE_PX,
@@ -56,6 +57,7 @@ import {
   splitHeld,
   stepWindow,
   stripEnds,
+  subtreeTotals,
   TIER_WEIGHT,
   type Timeline,
   tierSegments,
@@ -243,7 +245,7 @@ describe('timeAxis', () => {
 
 describe('buildTimeline', () => {
   // the main agent works in turn 0 (10:00-10:20, the harness closed it at 14:00) and turn 1 (12:00);
-  // "worker" is an addressable agent with two pieces of work and a sub-agent of its own
+  // "worker" is an addressable agent with two pieces of work and a sub-agent of its own, which has a lane of its own
   const worker = agent('worker', {
     addressable: true,
     spawnTurn: 0,
@@ -266,24 +268,31 @@ describe('buildTimeline', () => {
     agents: [worker, helper],
   })
   const tl = buildTimeline(buildTree([detail]))
-  const [main, lane] = tl.lanes
+  const [main, lane, helperLane] = tl.lanes
 
-  test('a main lane, then a lane per agent the session launched', () => {
+  test('a main lane, then a lane per agent at any depth, the launcher before what it launched', () => {
     expect(tl.lanes.map((l) => [l.main, l.agent?.id, l.kind])).toEqual([
       [true, undefined, 'main'],
       [false, 'worker', 'addressable'],
+      [false, 'helper', 'subagent'],
     ])
+    expect([lane.parentKey, helperLane.parentKey]).toEqual([undefined, lane.key])
   })
 
-  test('an agent lane pays for its own sub-agents, and draws their context apart', () => {
+  test('an agent lane pays for and draws its own calls only; its sub-agent has a lane of its own', () => {
     expect(main.calls.map((c) => c.kind)).toEqual(['main', 'main', 'main'])
-    expect(lane.calls).toHaveLength(4)
-    expect(lane.usd).toBeCloseTo(0.04 + 0.125, 9)
+    expect(lane.calls).toHaveLength(3)
+    expect(lane.usd).toBeCloseTo(0.03 + 0.12, 9)
     expect(lane.series.map((s) => [s.agentId, s.own, s.points.map((p) => p.tokens)])).toEqual([
       ['worker', true, [10_000, 50_000, 60_000]],
-      ['helper', false, [5_000]],
     ])
     expect(lane.peak).toBe(60_000)
+    expect(helperLane.calls).toHaveLength(1)
+    expect(helperLane.usd).toBeCloseTo(0.01 + 0.005, 9)
+    expect(helperLane.series.map((s) => [s.agentId, s.own, s.points.map((p) => p.tokens)])).toEqual([
+      ['helper', true, [5_000]],
+    ])
+    expect(helperLane.peak).toBe(5_000)
     expect(tl.peak).toBe(60_000)
   })
 
@@ -328,6 +337,248 @@ describe('buildTimeline', () => {
     const own = buildTimeline(buildTree([fork])).lanes[0]
     expect(own.calls.map((c) => c.t)).toEqual([Date.parse(at(301))])
     expect(own.turns.map((s) => s.col.index)).toEqual([1])
+  })
+})
+
+describe('agents launched by agents have rows of their own', () => {
+  // The main agent launches two addressable agents in turn 0 (10:00-11:20): A and B.
+  //  - A launches four one-shot workers at once (wa1..wa4; wa1's context is far above A's), and one alone later (wa5).
+  //  - B launches an addressable worker (wb: two pieces of work, the second sent by B; a compaction in
+  //    the first and a cache miss in the second), a one-shot (ob1) and one alone later (ob2).
+  //  - wb launches a helper of its own (deep, depth 3).
+  const call = (agentId: string, id: string, min: number, context: number, extra: Partial<Message> = {}) =>
+    msg(id, min, context, { agentId, ...extra })
+  const agentsOf = [
+    agent('A', { addressable: true, spawnTurn: 0, startedAt: at(1), endedAt: at(75), turns: [agentTurn(0, 1, 75, 0)] }),
+    agent('B', { addressable: true, spawnTurn: 0, startedAt: at(3), endedAt: at(65), turns: [agentTurn(0, 3, 65, 0)] }),
+    ...[10, 10.05, 10.1, 10.15].map((start, i) =>
+      agent(`wa${i + 1}`, { parentAgentId: 'A', depth: 2, spawnTurn: 0, startedAt: at(start), endedAt: at(14) }),
+    ),
+    agent('wa5', { parentAgentId: 'A', depth: 2, spawnTurn: 0, startedAt: at(45), endedAt: at(48) }),
+    agent('wb', {
+      parentAgentId: 'B',
+      depth: 2,
+      addressable: true,
+      spawnTurn: 0,
+      startedAt: at(20),
+      endedAt: at(55),
+      turns: [
+        agentTurn(0, 20, 30, 0),
+        {
+          ...agentTurn(1, 50, 55, 0),
+          inbox: [{ at: at(50), kind: 'message', from: 'B', text: 'once more, please' }],
+        },
+      ],
+      compactions: [{ at: at(25), turn: -1, trigger: 'auto', preTokens: 45_000, postTokens: 5_000 }],
+    }),
+    agent('ob1', { parentAgentId: 'B', depth: 2, spawnTurn: 0, startedAt: at(22), endedAt: at(26) }),
+    agent('ob2', { parentAgentId: 'B', depth: 2, spawnTurn: 0, startedAt: at(56), endedAt: at(58) }),
+    agent('deep', { parentAgentId: 'wb', depth: 3, spawnTurn: 0, startedAt: at(27), endedAt: at(29) }),
+  ]
+  const messages = [
+    msg('m0', 0, 20_000, { turn: 0 }),
+    msg('m1', 70, 30_000, { turn: 0 }),
+    msg('m2', 200, 40_000, { turn: 1 }),
+    call('A', 'A0', 2, 10_000, { agentTurn: 0 }),
+    call('A', 'A1', 40, 20_000, { agentTurn: 0 }),
+    call('A', 'A2', 74, 30_000, { agentTurn: 0 }),
+    call('B', 'B0', 4, 12_000, { agentTurn: 0 }),
+    call('B', 'B1', 64, 14_000, { agentTurn: 0 }),
+    call('wa1', 'wa1c', 11, 90_000),
+    call('wa2', 'wa2c', 11.5, 8_000),
+    call('wa3', 'wa3c', 12, 7_000),
+    call('wa4', 'wa4c', 12.5, 6_000),
+    call('wa5', 'wa5c', 46, 5_000),
+    call('wb', 'wb0', 21, 40_000, { agentTurn: 0 }),
+    // the second piece of work: nothing read, everything written again
+    call('wb', 'wb1', 51, 40_000, { agentTurn: 1, cacheRead: 0, cacheWrite5m: 40_000 }),
+    call('ob1', 'ob1c', 23, 6_000),
+    call('ob2', 'ob2c', 57, 5_500),
+    call('deep', 'deepc', 28, 4_000),
+  ]
+  const detail = session('n', {
+    turns: [turn(0, 0, 80), turn(1, 200, 210)],
+    messages,
+    agents: agentsOf,
+  })
+  const tree = buildTree([detail])
+  const model = tree.branches[0].model
+  const tl = buildTimeline(tree)
+  const lane = (id: string) => tl.lanes.find((l) => l.agent?.id === id) as Lane
+  const usdOf = (...ids: string[]) =>
+    messages.filter((m) => ids.includes(m.agentId ?? '')).reduce((a, m) => a + m.usd, 0)
+  const lanesRows = (rows: ReturnType<typeof packLanes>) =>
+    new Map(rows.flatMap((r, i) => r.lanes.map((l) => [l.agent?.id ?? 'main', i] as const)))
+
+  test('every agent has a lane of its own, at any depth, with the lane of its launcher as parent', () => {
+    expect(tl.lanes.map((l) => l.agent?.id ?? 'main').sort()).toEqual(['main', ...agentsOf.map((a) => a.id)].sort())
+    expect(lane('A').parentKey).toBeUndefined()
+    expect(lane('B').parentKey).toBeUndefined()
+    expect(['wa1', 'wa5'].map((id) => lane(id).parentKey)).toEqual(['0/A', '0/A'])
+    expect(['wb', 'ob1', 'ob2'].map((id) => lane(id).parentKey)).toEqual(['0/B', '0/B', '0/B'])
+    // a third level hangs under the second
+    expect(lane('deep').parentKey).toBe('0/wb')
+  })
+
+  test("a lane has its own agent's calls, context, misses and compactions only", () => {
+    const a = lane('A')
+    expect(a.calls).toHaveLength(3)
+    expect(a.calls.every((c) => c.kind === 'addressable')).toBe(true)
+    expect(a.usd).toBeCloseTo(usdOf('A'), 9)
+    expect(a.series.map((x) => [x.agentId, x.own, x.points.map((p) => p.tokens)])).toEqual([
+      ['A', true, [10_000, 20_000, 30_000]],
+    ])
+    expect([a.misses.length, a.compactions.length]).toEqual([0, 0])
+    // a worker's context above its launcher's peak does not make the launcher's row taller
+    expect(a.peak).toBe(30_000)
+    expect(lane('wa1').peak).toBe(90_000)
+    expect(lane('wa1').usd).toBeCloseTo(usdOf('wa1'), 9)
+    // the compaction and the miss are on the worker's lane, not on its launcher's
+    const wb = lane('wb')
+    expect(wb.compactions.map((c) => [c.agent?.id, c.t])).toEqual([['wb', Date.parse(at(25))]])
+    expect(wb.misses.map((m) => [m.t, m.reread.tokens])).toEqual([[Date.parse(at(51)), 40_000]])
+    expect([lane('B').compactions.length, lane('B').misses.length]).toEqual([0, 0])
+    expect(lane('deep').series.map((x) => x.own)).toEqual([true])
+  })
+
+  test('a frame total is an agent and everything launched below it, at any depth', () => {
+    const t = subtreeTotals(tl.lanes)
+    expect(t.get('0/A')?.agents).toBe(5)
+    expect(t.get('0/A')?.usd).toBeCloseTo(usdOf('A', 'wa1', 'wa2', 'wa3', 'wa4', 'wa5'), 9)
+    expect(t.get('0/B')?.agents).toBe(4)
+    expect(t.get('0/B')?.usd).toBeCloseTo(usdOf('B', 'wb', 'ob1', 'ob2', 'deep'), 9)
+    expect(t.get('0/wb')).toEqual({ usd: lane('wb').usd + lane('deep').usd, agents: 1 })
+    expect(t.get('0/deep')).toEqual({ usd: lane('deep').usd, agents: 0 })
+    // the lane's own spend is only its own
+    expect(lane('A').usd).toBeCloseTo(usdOf('A'), 9)
+    expect(t.has('0/main')).toBe(false)
+  })
+
+  test('every call is on a lane once: the lanes add up to the session, turn and decision totals as before', () => {
+    expect(tl.lanes.reduce((a, l) => a + l.usd, 0)).toBeCloseTo(usdOf(...messages.map((m) => m.agentId ?? '')), 9)
+    expect(model.total).toBeCloseTo(
+      messages.reduce((a, m) => a + m.usd, 0),
+      9,
+    )
+    expect(model.stepsUSD + model.unitsUSD).toBeCloseTo(model.total, 9)
+    // the piece of work the main session launched pays for everything below it, once
+    const unit = (id: string) => model.units.find((u) => u.id === id)
+    expect(unit('A#0')?.bucket.usd).toBeCloseTo(usdOf('A', 'wa1', 'wa2', 'wa3', 'wa4', 'wa5'), 9)
+    expect(unit('B#0')?.bucket.usd).toBeCloseTo(usdOf('B', 'wb', 'ob1', 'ob2', 'deep'), 9)
+    expect(model.decisions[0].unitsUSD).toBeCloseTo(unit('A#0')!.bucket.usd + unit('B#0')!.bucket.usd, 9)
+    expect(model.decisions.reduce((a, d) => a + d.usd, 0)).toBeCloseTo(model.total, 9)
+    expect(model.decisions[0].usd).toBeCloseTo(model.total, 9)
+  })
+
+  test('a nested agent is work of its own: units of its own, linked to its launcher, outside columns and decisions', () => {
+    expect(model.units.map((u) => u.id)).toEqual(['A#0', 'B#0'])
+    expect(model.cols[0].launched.map((u) => u.id)).toEqual(['A#0', 'B#0'])
+    expect(model.cols.every((c) => c.arrived.every((u) => !u.parent) && c.launched.every((u) => !u.parent))).toBe(true)
+    expect(model.nestedUnits.map((u) => u.id).sort()).toEqual(
+      ['deep#0', 'ob1#0', 'ob2#0', 'wa1#0', 'wa2#0', 'wa3#0', 'wa4#0', 'wa5#0', 'wb#0', 'wb#1'].sort(),
+    )
+    const wb1 = model.unitsById.get('wb#1')
+    // its own calls only; its sub-agents are on top of them; the piece B sent it: launched from B's piece of work
+    expect(wb1?.bucket.usd).toBeCloseTo(usdOf('wb') - messages.find((m) => m.id === 'wb0')!.usd, 9)
+    expect(model.unitsById.get('wb#0')?.bucket.usd).toBeCloseTo(messages.find((m) => m.id === 'wb0')!.usd, 9)
+    expect([wb1?.parent?.id, wb1?.parentUnit?.id, wb1?.from]).toEqual(['B', 'B#0', 'B'])
+    expect(model.unitsById.get('wb#0')?.nested.map((a) => a.id)).toEqual(['deep'])
+    expect(model.unitsById.get('wb#0')?.nestedUSD).toBeCloseTo(usdOf('deep'), 9)
+    expect(model.unitsById.get('deep#0')?.parentUnit?.id).toBe('wb#0')
+    expect(model.unitsById.get('wa3#0')?.parent?.id).toBe('A')
+    // the main agent's own sub-agents have no launcher above them
+    expect(model.units.every((u) => u.parent === undefined)).toBe(true)
+    // the rows: the main session's agents first, then each nested agent's with its launcher
+    expect(model.rows.map((r) => [r.agent.id, r.parent?.id])).toContainEqual(['wa1', 'A'])
+    expect(model.rows.find((r) => r.agent.id === 'A')?.usd).toBeCloseTo(
+      usdOf('A', 'wa1', 'wa2', 'wa3', 'wa4', 'wa5'),
+      9,
+    )
+    expect(model.rows.find((r) => r.agent.id === 'wa1')?.usd).toBeCloseTo(usdOf('wa1'), 9)
+  })
+
+  test('with no messages (an older daemon) every agent still has a lane, an unrecorded one too', () => {
+    const bare = session('old', {
+      turns: [turn(0, 0, 10)],
+      messages: [],
+      agents: [
+        agent('p', { spawnTurn: 0, startedAt: at(1), endedAt: at(8), cost: { usd: 2 } }),
+        agent('n', { parentAgentId: 'p', depth: 2, spawnTurn: 0, startedAt: at(2), endedAt: at(5), cost: { usd: 1 } }),
+        agent('u', { parentAgentId: 'n', depth: 3, spawnTurn: 0, startedAt: at(3), unrecorded: true }),
+      ],
+    })
+    const old = buildTree([bare])
+    const lanes = buildTimeline(old).lanes
+    expect(lanes.map((l) => [l.agent?.id ?? 'main', l.parentKey])).toEqual([
+      ['main', undefined],
+      ['p', undefined],
+      ['n', '0/p'],
+      ['u', '0/n'],
+    ])
+    const m = old.branches[0].model
+    expect(m.fromMessages).toBe(false)
+    expect(m.rows.map((r) => [r.agent.id, r.parent?.id, r.usd])).toEqual([
+      ['p', undefined, 3],
+      ['n', 'p', 1],
+      ['u', 'n', 0],
+    ])
+    // and they pack below one another
+    const packed = packLanes(lanes, (t) => t / 60_000, 0.01)
+    expect(packed.map((r) => r.lanes.map((l) => l.agent?.id ?? 'main'))).toEqual([['main'], ['p'], ['n'], ['u']])
+  })
+
+  test('#a<id> opens the agent’s own piece of work, at any depth', () => {
+    for (const id of ['A', 'wa2', 'wb', 'deep']) {
+      const r = resolveTarget(tree, 0, { kind: 'agent', id })
+      expect(r).toEqual({ kind: 'unit', branch: 0, id: `${id}#0` })
+    }
+  })
+
+  test('packed, every nested lane is in a row below its launcher’s; cousins with disjoint lives share rows', () => {
+    const rows = packLanes(tl.lanes, (t) => t / 60_000, 0.01)
+    const at = lanesRows(rows)
+    expect(rows[0].main).toBe(true)
+    for (const l of tl.lanes.filter((x) => !x.main)) {
+      const p = l.parentKey ? tl.lanes.find((x) => x.key === l.parentKey) : undefined
+      const row = at.get(l.agent?.id ?? 'main') as number
+      // below its launcher's row, and the agents the main session launched below the main row
+      expect(row).toBeGreaterThan(p ? (at.get(p.agent?.id ?? 'main') as number) : 0)
+    }
+    // depth first: A, what A launched (wa5 comes back after wa1 has ended), then B and its tree (deep is
+    // taken right after wb, which launched it, and ob1 then fits beside it)
+    expect(rows.map((r) => r.lanes.map((l) => l.agent?.id ?? 'main'))).toEqual([
+      ['main'],
+      ['A'],
+      ['wa1', 'wa5'],
+      ['wa2'],
+      ['wa3'],
+      ['wa4'],
+      ['B'],
+      ['wb', 'ob2'],
+      ['deep', 'ob1'],
+    ])
+    // no two lanes of a row overlap in time
+    for (const r of rows)
+      for (const [i, a] of r.lanes.entries())
+        for (const b of r.lanes.slice(i + 1)) expect(a.t1 < b.t0 || b.t1 < a.t0).toBe(true)
+  })
+
+  test('swarms are of one sender in one piece of its work: four workers of A, found under A', () => {
+    const sw = findSwarms(tl.lanes)
+    expect(sw.map((s) => [s.id, s.keys])).toEqual([['0/A#0/wa1', ['0/wa1', '0/wa2', '0/wa3', '0/wa4']]])
+    // B's workers are not at once; wa5 came alone after the others
+    expect(sw[0].keys).not.toContain('0/wa5')
+    const c = collapseSwarms(tl.lanes, sw, new Set())
+    const stand = c.find((l) => l.swarm?.collapsed)
+    expect(stand?.key).toBe('0/swarm:0/A#0/wa1')
+    // the collapsed lane hangs under A like its members, and stands in for them
+    expect(stand?.parentKey).toBe('0/A')
+    expect(stand?.usd).toBeCloseTo(usdOf('wa1', 'wa2', 'wa3', 'wa4'), 9)
+    const rows = packLanes(c, (t) => t / 60_000, 0.01)
+    const row = (f: (l: Lane) => boolean) => rows.findIndex((r) => r.lanes.some(f))
+    expect(row((l) => l === stand)).toBeGreaterThan(row((l) => l.agent?.id === 'A'))
+    // wa5 is no member: it still fits in its own row below A, by itself or beside the swarm
+    expect(row((l) => l.agent?.id === 'wa5')).toBeGreaterThan(row((l) => l.agent?.id === 'A'))
   })
 })
 
@@ -451,6 +702,27 @@ describe('packLanes', () => {
       (t) => t * 10,
     )
     expect(rows.map((r) => r.lanes.map((l) => l.key))).toEqual([['main'], ['a', 'c', 'd'], ['b']])
+  })
+
+  test('a lane goes below its launcher’s row, even where an earlier row is free; cousins share rows', () => {
+    const under = (l: Lane, parentKey: string): Lane => ({ ...l, parentKey })
+    const lanes = [
+      lane('main', 'main', 0, 100, true),
+      lane('x', 'subagent', 0, 10),
+      lane('p', 'addressable', 5, 100),
+      under(lane('c', 'subagent', 30, 40), 'p'),
+      under(lane('d', 'subagent', 50, 60), 'p'),
+      under(lane('e', 'subagent', 35, 70), 'c'),
+    ]
+    const rows = packLanes(lanes, (t) => t * 10)
+    // x is over by 30, but c may not go back up beside it: p is below x. d fits beside c, e is below c
+    expect(rows.map((r) => r.lanes.map((l) => l.key))).toEqual([['main'], ['x'], ['p'], ['c', 'd'], ['e']])
+    // without launchers the lanes pack as before
+    const flat = packLanes(
+      lanes.map((l) => ({ ...l, parentKey: undefined })),
+      (t) => t * 10,
+    )
+    expect(flat.map((r) => r.lanes.map((l) => l.key))).toEqual([['main'], ['x', 'c', 'd'], ['p'], ['e']])
   })
 })
 
@@ -1099,6 +1371,26 @@ describe('swarms', () => {
     expect(findSwarms(five()).map((s) => s.keys.length)).toEqual([5])
     expect(findSwarms(five().slice(0, 3))).toEqual([])
     expect(findSwarms(five())[0].id).toBe('0/main/3/a')
+  })
+  test('for an agent as sender the key is its piece of work; for the main agent it is the turn, as before', () => {
+    const by = (id: string, t0: number, t1: number, piece: string): Lane => {
+      const l = mk(id, t0, t1)
+      const u = l.units[0] as unknown as Record<string, unknown>
+      u.parent = { id: 'A' }
+      u.parentUnit = { id: piece }
+      return l
+    }
+    // four launched in A's first piece, four in its second at the same time: two swarms, not one of eight
+    const a = ['a', 'b', 'c', 'd'].map((id) => by(id, 0, 500, 'A#0'))
+    const b = ['p', 'q', 'r', 's'].map((id) => by(id, 0, 500, 'A#1'))
+    expect(findSwarms([...a, ...b]).map((s) => [s.id, s.keys.length])).toEqual([
+      ['0/A#0/a', 4],
+      ['0/A#1/p', 4],
+    ])
+    // main-agent senders are found by the turn of the main row, so that their ids stay what they were
+    expect(findSwarms([...a, ...five()]).map((s) => s.id)).toEqual(['0/A#0/a', '0/main/3/a'])
+    // three of A's, and one of the main agent's, are no swarm of four
+    expect(findSwarms([...a.slice(0, 3), mk('z', 0, 500)])).toEqual([])
   })
   test('forks, teammates, workflows and agents with later work stay individual', () => {
     const odd = [

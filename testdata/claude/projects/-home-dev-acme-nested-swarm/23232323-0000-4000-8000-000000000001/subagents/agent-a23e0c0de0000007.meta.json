@@ -1,0 +1,8 @@
+{
+  "agentType": "Explore",
+  "description": "Survey the migrations",
+  "toolUseId": "toolu_sw_w5",
+  "parentAgentId": "a23e0c0de0000001",
+  "spawnDepth": 2,
+  "model": "haiku"
+}

@@ -1,53 +1,53 @@
 Explorer doctor  ($MERLIN_HOME)
 
 Index
-  35 sessions indexed: 34 interactive, 0 background, 1 scripted
+  36 sessions indexed: 35 interactive, 0 background, 1 scripted
   error stubs: none
   missing sources: none
-  catalog: 124 distinct messages (13 shared between sessions), 5 lineage links
+  catalog: 168 distinct messages (13 shared between sessions), 5 lineage links
 
 Format drift  (by the harness version that wrote the files; a session spanning versions counts under each)
   VERSION              SESSIONS  BAD LINES  UNKNOWN RECORD TYPES
-  Claude Code 2.1.200        31          1  hologram-state×1
+  Claude Code 2.1.200        32          1  hologram-state×1
   and 3 other versions with no bad lines and no unknown record types
 
 Coverage  (what each harness package claims, against the sessions indexed; seen is not correct)
-  Claude Code: 35 sessions; 30 parsed, 0 dropped, 1 absent, 0 unknown
-    ! session.recaps: parsed but not seen, seen in 0 of 35 (may be right for a small corpus)
-    ! turns.queued: parsed but not seen, seen in 0 of 35 (may be right for a small corpus)
-    ! limits.refusals: parsed but not seen, seen in 0 of 35 (may be right for a small corpus)
-    ! links.beads: parsed but not seen, seen in 0 of 35 (may be right for a small corpus)
+  Claude Code: 36 sessions; 30 parsed, 0 dropped, 1 absent, 0 unknown
+    ! session.recaps: parsed but not seen, seen in 0 of 36 (may be right for a small corpus)
+    ! turns.queued: parsed but not seen, seen in 0 of 36 (may be right for a small corpus)
+    ! limits.refusals: parsed but not seen, seen in 0 of 36 (may be right for a small corpus)
+    ! links.beads: parsed but not seen, seen in 0 of 36 (may be right for a small corpus)
 
     CAPABILITY           STATE   SEEN          FLAG                   NOTE
-    session.project      parsed  35 of 35                             cwd of the records
-    session.title        parsed  35 of 35                             ai-title and custom-title records
-    session.gitBranch    parsed  35 of 35                             gitBranch on records
-    session.recaps       parsed  0 of 35       ! parsed but not seen  away-summary system records
-    turns.userText       parsed  34 of 35
-    turns.finalText      parsed  34 of 35
-    turns.inbox          parsed  1 of 35                              machine-delivered prompts taken apart (transcript-format.md 4a)
-    turns.queued         parsed  0 of 35       ! parsed but not seen  queued_command attachments (transcript-format.md 4b)
-    turns.abandoned      parsed  1 of 35                              rewinds, edits and retries inside one file (transcript-format.md 9)
-    tools.calls          parsed  26 of 35
-    files.touched        parsed  12 of 35
-    files.linesChanged   parsed  2 of 35                              totalLinesAdded and totalLinesRemoved of cost-state records
-    cost.perMessage      parsed  35 of 35                             usage of assistant records
-    cost.reported        parsed  2 of 35                              cost-state records, as windows (transcript-format.md 8)
-    cost.truncated       parsed  2 of 35                              assistant records written before they finished
-    cost.fast            parsed  1 of 35                              usage speed of assistant records
-    limits.usage         absent  0 of 35                              Claude Code 2.1.325 writes plan utilization to the statusline input and the /usage endpoint, not to transcripts; 0 of 4,101 transcripts carry it
-    limits.refusals      parsed  0 of 35       ! parsed but not seen  quotaLimits on 429 rate_limit records, 2.1.267-2.1.323
-    compactions.record   parsed  3 of 35                              compact_boundary system records
-    compactions.summary  parsed  3 of 35                              the isCompactSummary record after the boundary
-    compactions.trigger  parsed  3 of 35                              compactMetadata.trigger
-    compactions.call     parsed  1 of 35                              an estimate: Claude Code does not record the call (transcript-format.md 6a)
-    agents.tree          parsed  10 of 35                             subagent files and workflow runs
-    agents.nesting       parsed  1 of 35                              spawnDepth and the parent chain
-    agents.prompts       parsed  10 of 35
-    agents.inbox         parsed  1 of 35                              teammate messages, idle notices, task notifications
-    lineage.fork         parsed  2 of 35                              forkedFrom and records copied from another session (transcript-format.md 9)
-    links.prs            parsed  1 of 35                              pr-link records
-    links.beads          parsed  0 of 35       ! parsed but not seen  bd calls in Bash tool uses
+    session.project      parsed  36 of 36                             cwd of the records
+    session.title        parsed  36 of 36                             ai-title and custom-title records
+    session.gitBranch    parsed  36 of 36                             gitBranch on records
+    session.recaps       parsed  0 of 36       ! parsed but not seen  away-summary system records
+    turns.userText       parsed  35 of 36
+    turns.finalText      parsed  35 of 36
+    turns.inbox          parsed  2 of 36                              machine-delivered prompts taken apart (transcript-format.md 4a)
+    turns.queued         parsed  0 of 36       ! parsed but not seen  queued_command attachments (transcript-format.md 4b)
+    turns.abandoned      parsed  1 of 36                              rewinds, edits and retries inside one file (transcript-format.md 9)
+    tools.calls          parsed  27 of 36
+    files.touched        parsed  12 of 36
+    files.linesChanged   parsed  2 of 36                              totalLinesAdded and totalLinesRemoved of cost-state records
+    cost.perMessage      parsed  36 of 36                             usage of assistant records
+    cost.reported        parsed  2 of 36                              cost-state records, as windows (transcript-format.md 8)
+    cost.truncated       parsed  2 of 36                              assistant records written before they finished
+    cost.fast            parsed  1 of 36                              usage speed of assistant records
+    limits.usage         absent  0 of 36                              Claude Code 2.1.325 writes plan utilization to the statusline input and the /usage endpoint, not to transcripts; 0 of 4,101 transcripts carry it
+    limits.refusals      parsed  0 of 36       ! parsed but not seen  quotaLimits on 429 rate_limit records, 2.1.267-2.1.323
+    compactions.record   parsed  3 of 36                              compact_boundary system records
+    compactions.summary  parsed  3 of 36                              the isCompactSummary record after the boundary
+    compactions.trigger  parsed  3 of 36                              compactMetadata.trigger
+    compactions.call     parsed  1 of 36                              an estimate: Claude Code does not record the call (transcript-format.md 6a)
+    agents.tree          parsed  11 of 36                             subagent files and workflow runs
+    agents.nesting       parsed  2 of 36                              spawnDepth and the parent chain
+    agents.prompts       parsed  11 of 36
+    agents.inbox         parsed  2 of 36                              teammate messages, idle notices, task notifications
+    lineage.fork         parsed  2 of 36                              forkedFrom and records copied from another session (transcript-format.md 9)
+    links.prs            parsed  1 of 36                              pr-link records
+    links.beads          parsed  0 of 36       ! parsed but not seen  bd calls in Bash tool uses
     live.registry        parsed  not measured                         sessions/<pid>.json files (registry.go)
     live.hooks           parsed  not measured                         ParseHook
   Codex: 0 sessions; 24 parsed, 0 dropped, 2 absent, 5 unknown
@@ -134,7 +134,7 @@ Cost: reported vs recomputed from the transcripts
   2 sessions carry a cost their harness reported: $0.131 reported, $0.128 of it explained by transcript messages (covered)
   covered / reported = 0.977 overall; the rest ($0.0030) is calls that are in no transcript
   per session: min 0.892   p10 0.892   median 0.892   p90 0.987   max 0.987
-  outside the windows: $0 recomputed in 0 sessions that have windows; 33 sessions have none at all ($0.506, all recomputed)
+  outside the windows: $0 recomputed in 0 sessions that have windows; 34 sessions have none at all ($1.20, all recomputed)
 
   Largest gaps, reported above the transcripts (calls missing from them):
     ID        PROJECT    TITLE                    REPORTED  COVERED      GAP  RATIO

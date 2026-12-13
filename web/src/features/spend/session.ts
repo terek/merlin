@@ -1,7 +1,7 @@
 // The session in the Overview's focus, as pure functions: what a URL hash points at in the spend tree.
 
 import type { Job } from '../../api/types'
-import type { Col } from './model'
+import { type Col, unitOfAgent } from './model'
 import type { Pin, Selection } from './SpendGraph'
 import type { Tree } from './tree'
 
@@ -23,9 +23,11 @@ export function parseHash(hash: string): Target | null {
 }
 
 /**
- * What a hash target of the session `home` selects in the tree: a turn, or a piece of agent work. A turn the session copied is selected on the ancestor that ran it; an
- * agent nested inside another opens the piece of work of the agent the session launched; a
- * compaction selects the turn it happened in. Null when the target is not in the tree.
+ * What a hash target of the session `home` selects in the tree: a turn, or a piece of agent work. A
+ * turn the session copied is selected on the ancestor that ran it; an agent opens its own first
+ * piece of work, whatever its depth (one with no row of its own, a workflow's agent, opens the row
+ * it is inside); a compaction selects the turn it happened in. Null when the target is not in the
+ * tree.
  */
 export function resolveTarget(tree: Tree, home: number, target: Target | null): Selection | null {
   const b = tree.branches[home]
@@ -34,7 +36,7 @@ export function resolveTarget(tree: Tree, home: number, target: Target | null): 
     // the session's own branch first, then the rest of the tree
     const order = [b, ...tree.branches.filter((x) => x !== b)]
     for (const x of order) {
-      const u = x.model.units.find((v) => v.agent.id === target.id || v.nested.some((a) => a.id === target.id))
+      const u = unitOfAgent(x.model, target.id)
       if (u) return { kind: 'unit', branch: x.index, id: u.id }
     }
     return null
@@ -80,7 +82,7 @@ export function anchorTurn(tree: Tree, sel: Selection | null): Pin | null {
   if (!sel || !b) return null
   if (sel.kind === 'turn') return b.model.cols[sel.col] ? { branch: sel.branch, col: sel.col } : null
   if (sel.kind === 'unit') {
-    const u = b.model.units.find((x) => x.id === sel.id)
+    const u = b.model.unitsById.get(sel.id)
     return u ? { branch: sel.branch, col: u.launch } : null
   }
   const j = b.detail.digest.jobs?.find((x) => x.id === sel.id)

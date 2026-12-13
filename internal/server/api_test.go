@@ -55,8 +55,8 @@ func TestProjects(t *testing.T) {
 			t.Errorf("incomplete project %+v", p)
 		}
 	}
-	if sessions != 34 || scripted != 1 {
-		t.Errorf("sessions %d scripted %d, want 34 and 1", sessions, scripted)
+	if sessions != 35 || scripted != 1 {
+		t.Errorf("sessions %d scripted %d, want 35 and 1", sessions, scripted)
 	}
 	if want := r.cat.Total(catalog.Filter{}).TotalUSD; !near(total, want) {
 		t.Errorf("project costs add up to %v, catalog total %v", total, want)
@@ -98,8 +98,8 @@ func TestProjectsMergeHarnessesByDirectory(t *testing.T) {
 func TestSessionsList(t *testing.T) {
 	r := newRig(t)
 	l := listSessions(t, r, "?limit=500")
-	if l.Total != 34 || len(l.Sessions) != 34 {
-		t.Fatalf("total %d, listed %d, want 34", l.Total, len(l.Sessions))
+	if l.Total != 35 || len(l.Sessions) != 35 {
+		t.Fatalf("total %d, listed %d, want 35", l.Total, len(l.Sessions))
 	}
 	if l.NextCursor != "" {
 		t.Errorf("cursor on the last page")
@@ -162,7 +162,7 @@ func TestSessionsFilters(t *testing.T) {
 		}
 	})
 	t.Run("kind", func(t *testing.T) {
-		if l := listSessions(t, r, "?kind=interactive&limit=500"); l.Total != 34 {
+		if l := listSessions(t, r, "?kind=interactive&limit=500"); l.Total != 35 {
 			t.Errorf("interactive: %d", l.Total)
 		}
 		if l := listSessions(t, r, "?kind=background"); l.Total != 0 {
@@ -205,10 +205,10 @@ func TestSessionsFilters(t *testing.T) {
 		if l.Total != 1 || l.Sessions[0].Key != newest.Key || l.Sessions[0].State != catalog.StateBusy {
 			t.Errorf("running: %+v", l.Sessions)
 		}
-		if l := listSessions(t, r, "?state=ended"); l.Total != 33 {
+		if l := listSessions(t, r, "?state=ended"); l.Total != 34 {
 			t.Errorf("ended: %d", l.Total)
 		}
-		if l := listSessions(t, r, "?state=running,ended"); l.Total != 34 {
+		if l := listSessions(t, r, "?state=running,ended"); l.Total != 35 {
 			t.Errorf("running,ended: %d", l.Total)
 		}
 		r.registry = nil
@@ -242,7 +242,7 @@ func TestSessionsPagination(t *testing.T) {
 		}
 		l := listSessions(t, r, q)
 		pages++
-		if l.Total != 34 {
+		if l.Total != 35 {
 			t.Errorf("page %d total %d", pages, l.Total)
 		}
 		if cursor == "" && len(l.Scripted) == 0 {
@@ -460,7 +460,7 @@ func TestCost(t *testing.T) {
 		if c.By != by || len(c.Rows) == 0 || !near(sum, c.Total.TotalUSD) || !near(c.Total.TotalUSD, total.TotalUSD) {
 			t.Errorf("by=%s: rows sum %v, total %v, catalog %v", by, sum, c.Total.TotalUSD, total.TotalUSD)
 		}
-		if c.Sessions != 35 || c.Backing.ScriptedRuns != 1 || c.Backing.Exact+c.Backing.Partial+c.Backing.Estimated != 34 {
+		if c.Sessions != 36 || c.Backing.ScriptedRuns != 1 || c.Backing.Exact+c.Backing.Partial+c.Backing.Estimated != 35 {
 			t.Errorf("by=%s: sessions %d backing %+v", by, c.Sessions, c.Backing)
 		}
 		if !near(c.Total.TotalUSD, c.Total.ReportedUSD+c.Total.AttributedUSD) {
@@ -534,7 +534,7 @@ func TestCost(t *testing.T) {
 			t.Errorf("total %v want %v", c.Total.TotalUSD, want.TotalUSD)
 		}
 		r.get("/api/cost?by=project&since=2026-09-22", &c)
-		if len(c.Rows) != 2 { // nest and nest/inner
+		if len(c.Rows) != 3 { // nested-swarm, nest and nest/inner
 			t.Errorf("since: %+v", c.Rows)
 		}
 	})

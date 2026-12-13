@@ -70,8 +70,8 @@ func goldenJSON(t testing.TB, d *model.SessionDigest, root string) []byte {
 func TestGolden(t *testing.T) {
 	dir := filepath.Join(fixtures.Root(), "golden")
 	srcs := fixtureSources(t)
-	if len(srcs) != 35 {
-		t.Fatalf("fixture sessions = %d, want 35", len(srcs))
+	if len(srcs) != 36 {
+		t.Fatalf("fixture sessions = %d, want 36", len(srcs))
 	}
 	want := map[string]bool{}
 	for _, src := range srcs {

@@ -388,7 +388,7 @@ func TestLoadFromStoreAndProjectFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Len() != 35 {
+	if c.Len() != 36 {
 		t.Fatalf("loaded %d digests", c.Len())
 	}
 	if err := c.WriteProjects(st); err != nil {

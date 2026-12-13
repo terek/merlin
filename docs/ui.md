@@ -515,7 +515,9 @@ From top to bottom, the graph and then the box:
     gridlines. Zoomed on a simple stretch the plot therefore looks sparse, because the session is complex
     elsewhere. Identity and geometry (who launched whom, where a fork began) read the whole lanes, data in view
     the sliced ones. The time axis, the breaks, the slot length and the dollar scale below are the window's own;
-  - a **row** per session's main agent and per agent it launched, in the tree's order. Above its
+  - a **row** per session's main agent and per agent in its tree, at any depth: a sub-agent of an agent
+    has a row of its own, exactly as one the main agent launched (frame, `name · $`, model, spine), packed
+    below its launcher's (see the frame, below). A row shows only its own agent's conversation. Above its
     baseline, the context every call of the agent was sent with (prompt tokens), as a step area, on one
     token scale for every row: a row is as tall as its largest context needs, so the rows that were
     expensive to carry are visibly fat. Solid and dotted say whether the agent was making calls: the
@@ -528,7 +530,7 @@ From top to bottom, the graph and then the box:
     reads unbroken. An agent's dotted line between two pieces is as strong as within one (it joins
     them, as a main agent's line joins its turns); hover there reads "held, waiting for a message N
     min". A turn whose first call came more than 5 minutes after its prompt (a failed prompt sent
-    again) starts its area at that call. A one-shot sub-agent has a single piece of work, so this never shows on its row. An agent's own sub-agents are thin lines on its row;
+    again) starts its area at that call. A one-shot sub-agent has a single piece of work, so this never shows on its row;
   - below the baseline, what the row spent in each slot of time (a round length, at least 4 px wide),
     on one dollar scale for every row, as a 1 px line per slot (at the middle of where the row ran in
     it), one quiet grey (`--muted`), with the slot's cache miss in the miss colour at
@@ -536,8 +538,9 @@ From top to bottom, the graph and then the box:
     weighted lines stay readable. The scale is the window's own (slots are
     shorter when zoomed in, so a fixed scale would make bars vanish): the largest at which the tallest bar of
     every row in the window still fits the band the row has in the frame (`dollarScale`), less the room a main
-    row keeps for its turn numbers; "the tallest bar is $X" above the plot is true of it. A row pays for its agent's calls, its
-    sub-agents' calls and, for a main row, the compaction calls. A bar is drawn only over the part of
+    row keeps for its turn numbers; "the tallest bar is $X" above the plot is true of it. A row pays for its own agent's
+    calls and, for a main row, the compaction calls (a workflow run's row, and a collapsed swarm's, pay for the agents folded into
+    them); the agents it launched pay on rows of their own. A bar is drawn only over the part of
     its slot in which the row was running (`barSpan`): the slot cut to the turns (main row) or
     pieces of work (agent row) that hold its calls, so it never starts before its agent was
     launched or runs past the end of a turn; calls outside any of them give the span from the first
@@ -605,28 +608,35 @@ From top to bottom, the graph and then the box:
     of agent work** to the last call of its last: its start down to the baseline, its top, and a short
     stem at its end, like a decision's bracket turned round (no fill, so the context tint under it
     reads alone; its pieces show in the context, an area while they run, dotted between them). A
-    sub-agent solid, a fork with a notch, a workflow dashed. The frame carries the agent's name and its spend at the top left, `name · $1.20` (the spend goes
+    sub-agent solid, a fork with a notch, a workflow dashed. The frame carries the agent's name and its own spend at the top left, `name · $1.20` (the spend goes
     first when room is short), and its main model (the model of most of its calls, as `Sonnet 5.5`) at the
     bottom left, just above the baseline and right of the elbow, as main rows write theirs; the model is
-    written only if it fits inside the frame. What is left out is in the frame's tooltip, `name · Sonnet 5.5 · $1.20`. A piece is one of the
+    written only if it fits inside the frame. What is left out is in the frame's tooltip, `name · Sonnet 5.5 · $1.20`; an agent that launched others adds
+    what its whole tree cost, itself included: `name · Sonnet 5.5 · $1.20 · $3.40 with its 4 sub-agents` (all its
+    descendants, not only the ones it launched itself; `subtreeTotals`). A piece is one of the
     agent's turns (`agent.turns`): a sub-agent or fork has one, an addressable agent (a Claude Code
     teammate, a Codex agent) one per message or task that set it working again (from a daemon without
     `turns`: one per message it was sent); a workflow run (`digest.workflows`) is one piece with all
     its agents inside. Agents are packed into rows by their whole life (an addressable agent keeps
-    its row over its pauses). The rows have no labels: the plot takes the full width, with only the
+    its row over its pauses), depth first (`packLanes`): the main agent's row, then each agent the main agent
+    launched followed by everything below it in launch order (its sub-agents, theirs...), then the next, and the
+    jobs' rows last. A lane goes into the first row strictly below its launcher's (a depth-1 agent: any row below the main
+    row) where its life fits by the usual gap, else a new row is added: siblings and cousins whose lives
+    do not overlap share a row, and a spine only ever runs down, from the launcher's row. The rows have no labels: the plot takes the full width, with only the
     context scale to its left, and each agent is named on its frame;
   - a **swarm** (bead `merlin-zls.4`) is one row until opened: at least 4 one-shot sub-agents (not
     addressable, not forks, not workflows; each with a single piece of work) launched by the same sender
-    in the same turn of the main row, whose lives overlap or come within 10 s of one another
-    (`findSwarms`, on the whole timeline, so a window keeps its ids; id = branch, sender, launch turn,
-    first agent). Its row is as tall as the swarm's largest context. It draws each agent's context as a
+    in the same turn of the main row (the main agent) or the same piece of the sender's work (an agent that
+    launched them: a swarm under an agent's row), whose lives overlap or come within 10 s of one another
+    (`findSwarms`, on the whole timeline, so a window keeps its ids; id = branch, sender, launch turn or the
+    sender's piece of work, first agent). Its row is as tall as the swarm's largest context. It draws each agent's context as a
     thin line (35%) under a light envelope of their largest (`swarmEnvelope`), the spend of all of them
     summed per slot on the usual dollar scale, one spine from the sender at the first launch weighted by
     the tier most of the swarm's dollars went on (`dominantTier`), one frame over the swarm's whole span
     labelled `25 × Explore · $0.60` (`25 agents` for mixed types; the spend goes first when room is short), with the swarm's model (`Haiku 5.5`, `mixed` for mixed models) at the bottom left, and the agents' misses and compactions.
     Hover reads count, types, models, spend and the span in the line above the plot. A click on the
     frame or its "+" chip, or Enter while the pointer is over it, opens the swarm into its agents' own
-    rows, packed as any (`collapseSwarms`); a "−" chip left of the first agent's frame, or Enter while
+    rows, packed as any (`collapseSwarms`); a collapsed swarm's row is packed below its sender's like any lane; a "−" chip left of the first agent's frame, or Enter while
     one of its pieces of work is selected, folds it again. Selecting a piece of work of a collapsed
     swarm (`#a<agentId>`) opens it. A window that cuts a swarm keeps it one row while two of its agents
     remain; the state is the plot's own and is not kept in the address;
@@ -645,7 +655,8 @@ From top to bottom, the graph and then the box:
     change how turns are grouped into decisions. The key lists "background job" only when the graph has one;
   - **spines** show who launched whom. Every agent lane, and every forked or continued session's main
     row, has a spine: a path that starts on its sender's baseline at the moment of launch (the main row of
-    its branch, or the row of the agent a later message names as its sender, `u.from`; for a forked
+    its branch; for an agent launched by an agent, the row of that agent, for its first piece of work; the row of
+    the agent a later message names as its sender, `u.from`; for a forked
     or continued session, the main row of its parent session at the moment the new session begins),
     runs vertically to the agent's row, turns with a rounded elbow (radius 6 px) onto its baseline and
     runs along it over the agent's life, from its first launch to its last activity, dashed where its context is held, as a
@@ -671,7 +682,8 @@ From top to bottom, the graph and then the box:
     edge with a chevron and no elbow. A later piece of work of the same agent (a teammate woken again)
     keeps a thin line from its sender, drawn only when it is in focus; none for work the agent's own
     background tasks woke (`woken`). The report lines stay as they were: a dashed line to each turn
-    a report came in, only for the work in focus. An agent's turns are its pieces of work: a
+    a report came in (for an agent launched by an agent: to its launcher's row, at the time the piece of work
+    ended), only for the work in focus. An agent's turns are its pieces of work: a
     message from the agent that launched it, or a notification that wakes it after it finished,
     starts a new one (the harness writes these as `isMeta` records with an `origin`);
   - **branch nodes and labels**: where a fork or agent fork leaves its parent's baseline a filled dot
@@ -767,16 +779,19 @@ From top to bottom, the graph and then the box:
     reply (interrupted)".
   - **A selected piece of agent work** (an agent and one of its `turns[]`): a head line (the agent's name, its
     description, its role and model, its time, its status, ✕ clears the selection); "Launched in turn 12" and "reached
-    the main agent in turn 15" (links; `Unit.launch` and `Unit.reports`); the **exchange** as a thread, oldest first:
+    the main agent in turn 15" (links; `Unit.launch` and `Unit.reports`). For an agent another agent launched (a nested
+    one has its pieces of work too, kept out of every turn's and decision's figures): "Launched by <name> in turn 12" with the
+    launcher as a link (to the piece of its work running at the time), "its own calls $0.40" (its own, not its
+    sub-agents') and "its report went to the agent that launched it"; the **exchange** as a thread, oldest first:
     for each of the agent's turns the request (the main agent's prompt, or the message that set it working again,
     with its sender) and the response (`finalText`). The selected turn is open, the others are one folded line each
     (sender, first line, time) that open on a click. A one-shot sub-agent is one request and one response. A prompt
-    the harness keeps encrypted (Codex) says so. Then what it did in a line, and its own sub-agents as links.
+    the harness keeps encrypted (Codex) says so. Then what it did in a line, and its own sub-agents as links (each opens that sub-agent's own piece of work).
   - The two address forms (`#t<n>`, `#a<id>`) and the Esc behaviour (one Esc clears the selection, the next closes the
     session) are unchanged.
 
 Addresses: `#t<n>` selects turn n (a copied turn on the session that ran it), `#a<agentId>` opens that
-agent's piece of work (a nested agent opens the piece it is inside), `#c<n>` selects the turn of
+agent's own piece of work (at any depth: a nested agent opens its own, not the piece of the agent it is inside), `#c<n>` selects the turn of
 compaction n; search results and the Cost page link with these. `?pin=` (selects that turn), `?unit=`
 and `?cursor=` exist for screenshots. The prototype's address `/dev/spend/:harness/:id` redirects
 here.
