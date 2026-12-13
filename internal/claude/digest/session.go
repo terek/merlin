@@ -372,10 +372,19 @@ func reported(main *FileResult) (rep *model.Reported, added, removed int64) {
 // windowSlack widens a reported window when matching messages to it, as the catalog does.
 const windowSlack = time.Second
 
-// rateDiffs sets each reported window's RateDiffUSD: what Claude Code reported for it minus
-// the tokens it reported priced with Merlin's table, over the models the table knows. A
-// rate Claude Code charged differently (an old price in its own table) shows here instead
-// of as calls missing from the transcript.
+// rateDiffs sets, for each reported window, what Merlin does not take from Claude Code's
+// figure, and the rate difference of what it does.
+//
+// For each model of the window's ByModel (its tokens as reported, priced with Merlin's
+// table):
+//   - a model of the built-in table: Claude Code's figure counts, and its difference from
+//     Merlin's price is the window's RateDiffUSD, a rate Claude Code charged differently
+//     (an old price in its own table) rather than calls missing from the transcript;
+//   - a model priced only in config.json: Merlin's price of the reported tokens counts, and
+//     the rest of Claude Code's figure is the model's UncountedUSD;
+//   - a model with no price: Claude Code's whole figure is its UncountedUSD and the model is
+//     marked Unpriced (a gateway model that Claude Code priced at a default rate of its own,
+//     which nobody paid).
 //
 // The reported tokens do not say which cache writes were 5-minute and which 1-hour, nor
 // which calls ran in fast mode: the 1-hour writes are those of the session's messages of
@@ -384,6 +393,10 @@ const windowSlack = time.Second
 func rateDiffs(d *model.SessionDigest, pricer Pricer) {
 	if d.Reported == nil || pricer == nil {
 		return
+	}
+	builtin := func(string) bool { return true }
+	if b, ok := pricer.(builtinPricer); ok {
+		builtin = b.Builtin
 	}
 	for wi := range d.Reported.Windows {
 		w := &d.Reported.Windows[wi]
@@ -407,9 +420,10 @@ func rateDiffs(d *model.SessionDigest, pricer Pricer) {
 				a.std += s.USD
 			}
 		}
-		var diff float64
+		var diff, uncounted float64
+		by := maps.Clone(w.ByModel) // the map is shared with the file's records: never edited in place
 		for _, name := range slices.Sorted(maps.Keys(w.ByModel)) {
-			r := w.ByModel[name]
+			r := by[name]
 			a := in[name]
 			if a == nil {
 				a = &acc{}
@@ -422,16 +436,53 @@ func rateDiffs(d *model.SessionDigest, pricer Pricer) {
 			tok.CacheWrite1h = min(a.tok.CacheWrite1h, r.CacheCreationTokens)
 			tok.CacheWrite5m = r.CacheCreationTokens - tok.CacheWrite1h
 			p, ok := pricer.Cost(name, tok, false)
-			if !ok {
-				continue
+			switch {
+			case !ok:
+				r.Unpriced, r.UncountedUSD = true, r.USD
+			default:
+				priced := p.USD
+				if a.std > 0 {
+					priced *= a.usd / a.std
+				}
+				if builtin(name) {
+					diff += r.USD - priced
+					r.Unpriced, r.UncountedUSD = false, 0
+				} else {
+					r.Unpriced, r.UncountedUSD = false, math.Round((r.USD-priced)*1e9)/1e9
+				}
 			}
-			priced := p.USD
-			if a.std > 0 {
-				priced *= a.usd / a.std
-			}
-			diff += r.USD - priced
+			uncounted += r.UncountedUSD
+			by[name] = r
 		}
+		w.ByModel = by
 		w.RateDiffUSD = math.Round(diff*1e9) / 1e9 // float noise is no difference
+		w.UncountedUSD = math.Round(uncounted*1e9) / 1e9
+	}
+	sumUncounted(d.Reported)
+}
+
+// sumUncounted sets Reported's UncountedUSD, and the UncountedUSD and Unpriced of its
+// ByModel entries, from its windows.
+func sumUncounted(rep *model.Reported) {
+	rep.UncountedUSD = 0
+	for name, m := range rep.ByModel {
+		m.UncountedUSD, m.Unpriced = 0, false
+		rep.ByModel[name] = m
+	}
+	for _, w := range rep.Windows {
+		rep.UncountedUSD += w.UncountedUSD
+		for name, r := range w.ByModel {
+			if m, ok := rep.ByModel[name]; ok {
+				m.UncountedUSD += r.UncountedUSD
+				m.Unpriced = m.Unpriced || r.Unpriced
+				rep.ByModel[name] = m
+			}
+		}
+	}
+	rep.UncountedUSD = math.Round(rep.UncountedUSD*1e9) / 1e9
+	for name, m := range rep.ByModel {
+		m.UncountedUSD = math.Round(m.UncountedUSD*1e9) / 1e9
+		rep.ByModel[name] = m
 	}
 }
 

@@ -213,6 +213,7 @@ export function topModels(buckets: Bucket[], n = 8): string[] {
   for (const b of buckets)
     for (const p of b.parts) if (p.key !== OVERHEAD) sum.set(p.key, (sum.get(p.key) ?? 0) + p.totalUSD)
   return [...sum.entries()]
+    .filter(([, usd]) => usd > 0) // a model with only uncounted spend has no bar to colour
     .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
     .slice(0, n)
     .map(([k]) => k)

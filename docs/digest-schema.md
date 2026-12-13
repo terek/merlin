@@ -159,6 +159,7 @@ Token counts are flattened beside `usd` (`Tokens`).
 | key | meaning |
 |---|---|
 | `totalUSD` | sum of the harness's own totals over `windows`; covers only those windows, not necessarily the whole session |
+| `uncountedUSD` | sum of the windows' `uncountedUSD`; omitted when 0 |
 | `byModel` | per model, as `ReportedModel`, summed over `windows` |
 | `windows` | the stretches of the session the harness reported on, as `ReportedWindow`, in time order |
 
@@ -173,7 +174,8 @@ Spending outside every window was not reported and can only be attributed from t
 | `to` | timestamp of the last record before the counter was last written |
 | `totalUSD` | the harness's total for this run |
 | `byModel` | per model, as `ReportedModel` |
-| `rateDiffUSD` | `totalUSD` minus the reported tokens priced with Merlin's table, over the models it prices: what the harness charged at other rates (an older price in its own table, say), not calls missing from the transcript. The 1-hour cache writes are taken as the window's messages' own, the rest as 5-minute (side calls), and fast mode is carried over as in the messages. Negative when the harness charged less; omitted when 0 |
+| `rateDiffUSD` | `totalUSD` minus the reported tokens priced with Merlin's table, over the models of Merlin's built-in table: what the harness charged at other rates (an older price in its own table, say), not calls missing from the transcript. The 1-hour cache writes are taken as the window's messages' own, the rest as 5-minute (side calls), and fast mode is carried over as in the messages. Negative when the harness charged less; omitted when 0 |
+| `uncountedUSD` | the sum of the `uncountedUSD` of `byModel`: reported spend Merlin leaves out of the session's cost (the counted part of the window is `totalUSD` less this); omitted when 0 |
 
 ## ReportedModel
 
@@ -186,6 +188,8 @@ Spending outside every window was not reported and can only be attributed from t
 | `cacheCreationTokens` | cache-write tokens (the harness does not split them by lifetime) |
 | `webSearchRequests` | web searches |
 | `usd` | dollars the harness reports for this model |
+| `uncountedUSD` | the part of `usd` Merlin does not count: all of it for a model Merlin has no price for, and for a model priced only in `config.json` what `usd` exceeds the reported tokens at that price by; none for a model of the built-in table, whose difference is the window's `rateDiffUSD`; omitted when 0 |
+| `unpriced` | Merlin has no price for the model (built-in table and `config.json`); omitted when false |
 
 ## Compaction
 

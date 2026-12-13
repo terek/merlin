@@ -363,6 +363,7 @@ func (c *Catalog) Groups(by GroupBy, f Filter) ([]Group, error) {
 		}
 		cost := &s.info.Cost
 		g.Money.add(cost.ReportedUSD, cost.UncoveredUSD+cost.EstimatedUncoveredUSD-cost.RecordedUSD, cost.RecordedUSD, cost.BilledUSD)
+		g.Money.UncountedUSD += cost.UncountedUSD
 		if s.d.Kind == model.KindSDK {
 			continue
 		}

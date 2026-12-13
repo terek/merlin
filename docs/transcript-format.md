@@ -516,6 +516,14 @@ all lines. Ignore them.
   between windows, and after the last write (a live or crashed run).
 - Includes subagents and calls that never appear in any transcript (a haiku line is
   always present; no haiku message is).
+- A window's `modelUsage` carries Claude Code's own `costUSD` per model, which only means
+  something for a model Merlin can price. The rule, per model of a window: a model in the
+  built-in price table keeps Claude Code's figure (the difference to Merlin's price of the
+  tokens is `rateDiffUSD`, whatever `config.json` overrides); a model priced only in
+  `config.json` (even at 0, free) counts Merlin's price of the reported tokens and the rest of
+  Claude Code's figure is uncounted; a model with no price at all (a gateway model: ids
+  `chatcmpl-…`, `cache_creation_input_tokens` with an all-zero `cache_creation` split) has the
+  whole figure uncounted and the session is a lower bound. Uncounted spend is not overhead.
 
 ### How close is transcript-derived cost?
 

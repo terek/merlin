@@ -124,6 +124,7 @@ Coverage  (what each harness package claims, against the sessions indexed; seen 
 Pricing
   unpriced models (their cost is unknown, so totals are lower bounds; add a price, see docs/pricing.md):
     claude-nova-9-9  in 1 session
+  add a price to config.json (0 if the model is free to you), see docs/pricing.md
 
 Agents
   unresolved agents: 4 in 2 sessions (11111111, 12121212); attached to the session root

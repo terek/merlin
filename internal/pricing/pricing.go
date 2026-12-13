@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/terek/merlin/internal/model"
 )
@@ -216,6 +217,20 @@ func (t *Table) Lookup(name string) (resolved string, p Price, ok bool) {
 	return "", Price{}, false
 }
 
+// embedded is the built-in table alone, parsed once; it is never modified.
+var embedded = sync.OnceValue(Default)
+
+// Builtin reports whether name resolves, by the rules of Lookup, in the embedded table:
+// whatever config.json overrides or adds, which only the user's own price covers. Synthetic
+// counts, as it is free by design.
+func (t *Table) Builtin(name string) bool {
+	if strip1m(name) == Synthetic {
+		return true
+	}
+	_, _, ok := embedded().Lookup(name)
+	return ok
+}
+
 // find runs the lookup steps on an already trimmed name.
 func (t *Table) find(n string) (string, Price, bool) {
 	if p, ok := t.models[n]; ok {
@@ -317,7 +332,7 @@ func (t *Table) Cost(name string, tok model.Tokens, fast bool) (model.ModelCost,
 // stripping, alias order, long-context and fast-mode arithmetic). A developer bumps it
 // whenever one of those rules changes in a way that can give a different price for the
 // same table: Version then changes, and every stored digest is rebuilt once.
-const lookupRules = 1
+const lookupRules = 2
 
 // Version is a short fingerprint of everything that decides a price: the effective table
 // (embedded prices with the config overrides applied), the cache and fast multipliers, the

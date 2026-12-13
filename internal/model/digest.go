@@ -207,6 +207,13 @@ type ReportedModel struct {
 	CacheCreationTokens int64   `json:"cacheCreationTokens,omitempty"`
 	WebSearchRequests   int64   `json:"webSearchRequests,omitempty"`
 	USD                 float64 `json:"usd"`
+	// UncountedUSD is the part of USD that Merlin does not count: all of it for a model
+	// Merlin has no price for (Unpriced), and for a model priced only in config.json the
+	// difference between USD and the reported tokens at the user's price. A model in the
+	// built-in table has none: its rate difference stays in ReportedWindow.RateDiffUSD.
+	UncountedUSD float64 `json:"uncountedUSD,omitempty"`
+	// Unpriced: Merlin has no price for the model, in the built-in table or config.json.
+	Unpriced bool `json:"unpriced,omitempty"`
 }
 
 // ReportedWindow is one stretch of the session that the harness reported a cost for. The
@@ -218,19 +225,23 @@ type ReportedWindow struct {
 	To       time.Time                `json:"to"`
 	TotalUSD float64                  `json:"totalUSD"`
 	ByModel  map[string]ReportedModel `json:"byModel,omitempty"`
-	// RateDiffUSD is TotalUSD minus the reported tokens priced with Merlin's table (models
-	// it prices only): spend the harness charged at other rates than Merlin's, not calls
+	// RateDiffUSD is TotalUSD minus the reported tokens priced with Merlin's table (the
+	// models of its built-in table only; for others see UncountedUSD): spend the harness charged at other rates than Merlin's, not calls
 	// missing from the transcript. Negative when the harness charged less.
 	RateDiffUSD float64 `json:"rateDiffUSD,omitempty"`
+	// UncountedUSD sums the UncountedUSD of ByModel: reported spend Merlin leaves out of the
+	// session's cost. The counted part of the window is TotalUSD - UncountedUSD.
+	UncountedUSD float64 `json:"uncountedUSD,omitempty"`
 }
 
 // Reported is the cost the harness itself reported. It is never blended with Cost: it
 // covers only the Windows, and inside them it includes calls that leave no trace in the
-// transcript. TotalUSD and ByModel are the sums over Windows.
+// transcript. TotalUSD, UncountedUSD and ByModel are the sums over Windows.
 type Reported struct {
-	TotalUSD float64                  `json:"totalUSD"`
-	ByModel  map[string]ReportedModel `json:"byModel,omitempty"`
-	Windows  []ReportedWindow         `json:"windows,omitempty"`
+	TotalUSD     float64                  `json:"totalUSD"`
+	UncountedUSD float64                  `json:"uncountedUSD,omitempty"`
+	ByModel      map[string]ReportedModel `json:"byModel,omitempty"`
+	Windows      []ReportedWindow         `json:"windows,omitempty"`
 }
 
 // Compaction is one context compaction. PostTokens and DurationMs are zero when the

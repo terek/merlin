@@ -438,3 +438,25 @@ func TestDocExampleConfig(t *testing.T) {
 		t.Error("override leaked into the default table")
 	}
 }
+
+// Builtin says whether a name resolves in the embedded table, whatever config.json adds or overrides.
+func TestBuiltin(t *testing.T) {
+	tbl, err := WithOverrides(map[string]Price{"claude-sonnet-5-5": {Input: 1, Output: 1, CacheRead: 1}, "my-gateway-model": {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]bool{
+		"claude-sonnet-5-5":     true,  // built in, and overridden
+		"claude-sonnet-5-5[1m]": true,  // the same name
+		"my-gateway-model":      false, // priced only in config.json (free)
+		"gateway-model-x":       false, // no price at all
+		Synthetic:               true,
+	} {
+		if got := tbl.Builtin(name); got != want {
+			t.Errorf("Builtin(%q) = %v, want %v", name, got, want)
+		}
+	}
+	if !Default().Builtin("claude-sonnet-5-5") || Default().Builtin("my-gateway-model") {
+		t.Error("Default().Builtin")
+	}
+}

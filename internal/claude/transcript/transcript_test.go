@@ -119,6 +119,13 @@ func TestDecodeEveryRecordType(t *testing.T) {
 					t.Fatalf("%+v", m.Usage)
 				}
 			}},
+		{"assistant with an all-zero cache breakdown", `{"type":"assistant","uuid":"a2z","message":{"id":"chatcmpl-1f","model":"gateway-model-x","stop_reason":"end_turn","content":[{"type":"text","text":"t"}],"usage":{"cache_creation_input_tokens":1000,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"iterations":[],"inference_geo":""}}}`,
+			func(t *testing.T, r *Record) {
+				m, _ := r.AssistantMessage()
+				if w5, w1 := m.Usage.CacheWrites(); w5 != 1000 || w1 != 0 {
+					t.Fatalf("CacheWrites() = %d, %d, want 1000, 0", w5, w1)
+				}
+			}},
 		{"assistant string content", `{"type":"assistant","uuid":"a3","isApiErrorMessage":true,"message":{"id":"m3","model":"<synthetic>","content":"API Error"}}`,
 			func(t *testing.T, r *Record) {
 				m, _ := r.AssistantMessage()

@@ -857,6 +857,17 @@ pages never disagree and switching tabs keeps it.
   on hover; one more `by=model` request for that window, hidden when it spent nothing) and a concentration link, "13
   sessions of 160 are half of it" (the fewest of the selected lanes whose spend makes half of their message spend;
   hidden under 5), to the Overview with the scope sorted by spend.
+- **Unpriced notice**, right under the headline strip, only when the response's `unpriced` is non-empty (any harness:
+  a Codex session on an unpriced model has no `cost-state` and no Claude Code figure). One muted block with a small
+  amber warning glyph, no modal: "No price for gateway-model-x (12 sessions, 340 messages), so the total is a lower
+  bound." Several models are listed comma-separated by sessions; beyond three, "and N more" with every model in the
+  block's tooltip. When some model has `uncountedUSD`, a second sentence: "Claude Code priced it at $412.30; Merlin does
+  not count Claude Code's own price for a model it has no price for." (plural for several), then the link "Add a price in
+  ~/.merlin/config.json (0 if it is free to you)" to docs/pricing.md. The headline total reads `≥` while it shows. The
+  wording is `features/cost/unpriced.ts`. In the **Model** table a row with `uncountedUSD` has a muted "$3.00 not
+  counted" beside its name and "Claude Code: $3.00, not counted" on hover; an unpriced model's Total reads `≥`. Uncounted
+  spend is in no total, so the chart and the bars draw nothing for it, and a model with only that spend gets no segment
+  or legend entry.
 - **By day** (hour, 3 hours, week: the section is named for its bars): an SVG bar chart over the scope's days.
   **The time axis follows the range** (`grainFor`): up to 2 days one bar per hour, up to 7 days per 3 hours (7 days is
   56 bars), up to 14 days per 6 hours, up to 120 days per day, beyond that per Monday-start week. Hour bars come from

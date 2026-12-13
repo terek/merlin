@@ -50,7 +50,7 @@ type Candidate struct {
 type CostBrief struct {
 	BestUSD      float64          `json:"bestUSD"`
 	Flag         catalog.CostFlag `json:"flag"`
-	ReportedUSD  float64          `json:"reportedUSD"`
+	ReportedUSD  float64          `json:"reportedUSD"` // the counted part: the windows' totalUSD less their uncountedUSD
 	UncoveredUSD float64          `json:"uncoveredUSD"`
 	OverheadUSD  float64          `json:"overheadUSD"`
 	InheritedUSD float64          `json:"inheritedUSD"`
@@ -368,6 +368,10 @@ type CostTable struct {
 	// Sessions is the number of sessions behind Total (scripted runs included).
 	Sessions int         `json:"sessions"`
 	Backing  CostBacking `json:"backing"`
+	// Unpriced lists the models with no price among those sessions, by model name: Merlin does
+	// not count what they cost, so the totals are lower bounds. UncountedUSD is what Claude
+	// Code reported for the model. Omitted when every model has a price.
+	Unpriced []catalog.UnpricedModel `json:"unpriced,omitempty"`
 	// Truncated: Rows was cut to limit (Total still covers every row).
 	Truncated bool `json:"truncated,omitempty"`
 }

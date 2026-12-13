@@ -22,6 +22,12 @@ type Pricer interface {
 	Cost(name string, tok model.Tokens, fast bool) (model.ModelCost, bool)
 }
 
+// builtinPricer is what a Pricer may add: whether a model name is in Merlin's built-in
+// table (*pricing.Table does). A Pricer without it prices every model it knows as built-in.
+type builtinPricer interface {
+	Builtin(name string) bool
+}
+
 // summaryWindow is how many records after a compact boundary the isCompactSummary record
 // may sit and still be attached to it (usually +1, sometimes +2).
 const summaryWindow = 4

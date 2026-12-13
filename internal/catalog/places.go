@@ -722,6 +722,7 @@ func (c *Catalog) Repos(f Filter) []RepoGroup {
 		}
 		c := &s.info.Cost
 		g.Money.add(c.ReportedUSD, c.UncoveredUSD+c.EstimatedUncoveredUSD-c.RecordedUSD, c.RecordedUSD, c.BilledUSD)
+		g.Money.UncountedUSD += c.UncountedUSD
 		last := s.d.LastActivityAt
 		if s.d.Kind == model.KindSDK {
 			continue

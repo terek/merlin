@@ -112,10 +112,13 @@ type doctorReport struct {
 	} `json:"sourceMissing"`
 	Stubs []stubRow `json:"errorStubs"`
 
-	Drift            []driftRow     `json:"drift"`
-	UnpricedModels   map[string]int `json:"unpricedModels"` // model -> sessions
-	UnresolvedAgents int64          `json:"unresolvedAgents"`
-	UnresolvedIn     []string       `json:"unresolvedAgentsIn,omitempty"`
+	Drift          []driftRow     `json:"drift"`
+	UnpricedModels map[string]int `json:"unpricedModels"` // model -> sessions
+	// UnpricedReportedUSD is, for an unpriced model, the dollar amount Claude Code reported
+	// for it: Merlin does not count it (models with no reported amount are absent).
+	UnpricedReportedUSD map[string]float64 `json:"unpricedReportedUSD,omitempty"`
+	UnresolvedAgents    int64              `json:"unresolvedAgents"`
+	UnresolvedIn        []string           `json:"unresolvedAgentsIn,omitempty"`
 	// TruncatedMessages counts the messages cut short in the transcript, in TruncatedIn
 	// sessions (see model.Message.Truncated); AgentTruncated is the part inside agent files.
 	TruncatedMessages int64 `json:"truncatedMessages"`
@@ -182,6 +185,14 @@ func buildDoctor(w *world) doctorReport {
 	r.Digests = len(w.digests)
 	r.Sessions = len(w.sessions)
 	r.UnpricedModels = map[string]int{}
+	for _, u := range w.cat.Unpriced(catalog.Filter{}) {
+		if u.UncountedUSD != 0 {
+			if r.UnpricedReportedUSD == nil {
+				r.UnpricedReportedUSD = map[string]float64{}
+			}
+			r.UnpricedReportedUSD[u.Model] = u.UncountedUSD
+		}
+	}
 	r.Catalog = w.cat.Diagnostics()
 	r.Coverage = buildCoverage(w.sessions)
 	r.SourceMissing = []struct {
@@ -434,8 +445,13 @@ func doDoctor(asJSON, allVersions, coverage bool) error {
 		sort.Strings(ms)
 		fmt.Fprintln(out, "  unpriced models (their cost is unknown, so totals are lower bounds; add a price, see docs/pricing.md):")
 		for _, m := range ms {
-			fmt.Fprintf(out, "    %s  in %s\n", m, plural(r.UnpricedModels[m], "session", "sessions"))
+			fmt.Fprintf(out, "    %s  in %s", m, plural(r.UnpricedModels[m], "session", "sessions"))
+			if v, ok := r.UnpricedReportedUSD[m]; ok {
+				fmt.Fprintf(out, "; Claude Code priced it at %s; Merlin does not count that", usd(v))
+			}
+			fmt.Fprintln(out)
 		}
+		fmt.Fprintln(out, "  add a price to config.json (0 if the model is free to you), see docs/pricing.md")
 	}
 
 	section("Agents")

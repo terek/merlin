@@ -86,7 +86,9 @@ func (v *view) selected(f Filter) []fact {
 // Rollup sums spend over the sessions selected by f, grouped by dims (none = one total
 // row). Every scripted session is counted. Overhead has no model: it shows up as the
 // row with Model == OverheadModel when ByModel is requested, so that the rows add up to
-// the same total as any other grouping. Rows are ordered by their keys.
+// the same total as any other grouping. Spend a harness reported for a model Merlin does not
+// count (Money.UncountedUSD) is in no total: it shows on the row of that model's name, and
+// not at all when grouping by class, agent or depth. Rows are ordered by their keys.
 //
 // For the whole fixture set (and any filter) the totals of Rollup(f, ByDay),
 // Rollup(f, ByModel), Rollup(f, ByProject) and Rollup(f, ByKind) are equal, and equal to
@@ -104,7 +106,12 @@ func (c *Catalog) Rollup(f Filter, dims ...Dim) []Row {
 	rows := make(map[rkey]*acc)
 	var keys []rkey
 	var parts []part
+	// Uncounted spend has no price class, agent or context band: those rows leave it out.
+	noUncounted := slices.ContainsFunc(dims, func(d Dim) bool { return d == ByClass || d == ByAgent || d == ByDepth })
 	for _, x := range v.selected(f) {
+		if x.uncounted != 0 && noUncounted {
+			continue
+		}
 		parts = append(parts[:0], part{frac: 1})
 		for _, d := range dims {
 			switch d {
@@ -226,6 +233,7 @@ func (c *Catalog) Rollup(f Filter, dims ...Dim) []Row {
 				keys = append(keys, p.k)
 			}
 			a.row.add(x.reported*p.frac, x.attributed*p.frac, x.recorded*p.frac, x.billed*p.frac)
+			a.row.UncountedUSD += x.uncounted * p.frac
 			if i == big {
 				a.row.Compactions.add(x.comp)
 			}
@@ -306,6 +314,7 @@ func (v *view) total(f Filter) Money {
 	var m Money
 	for _, x := range v.selected(f) {
 		m.add(x.reported, x.attributed, x.recorded, x.billed)
+		m.UncountedUSD += x.uncounted
 		m.Compactions.add(x.comp)
 	}
 	return m
@@ -348,7 +357,9 @@ func (v *view) scripted(f Filter) []ScriptedLine {
 	}
 	for _, x := range v.selected(f) {
 		if x.s.d.Kind == model.KindSDK {
-			line(key{x.s.project, x.day}).add(x.reported, x.attributed, x.recorded, x.billed)
+			l := line(key{x.s.project, x.day})
+			l.add(x.reported, x.attributed, x.recorded, x.billed)
+			l.UncountedUSD += x.uncounted
 		}
 	}
 	out := make([]ScriptedLine, 0, len(lines))

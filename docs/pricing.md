@@ -81,9 +81,24 @@ and are rebuilt too. Sessions whose last build failed are retried only when thei
 
 A file that does not parse, or whose aliases collide, is an error, not silently ignored.
 
+## What Claude Code reports for a model Merlin cannot price
+
+Claude Code writes its own dollar figure per model (`cost-state`, see
+[transcript-format.md](transcript-format.md) section 8). Merlin trusts it for the models of its
+built-in table (a difference from Merlin's price stays visible as a rate difference). For any
+other model it does not count it, because a gateway or proxy can bill at rates Merlin knows
+nothing about: with no price the whole figure is shown apart, as uncounted, under the model's
+name (`merlin cost --by model`, `unpriced` in `/api/cost`, `merlin doctor`) and the session's cost
+is a lower bound. With a price in `config.json` Merlin counts its own price of the reported
+tokens and shows only the rest as uncounted. **A price of 0 means the model is free to you**:
+add `{"input": 0, "output": 0, "cacheRead": 0}` and the model counts nothing, Claude Code's
+figure for it is not counted either, and the session is no lower bound.
+
 ## Checking that it worked
 
 `merlin doctor` has a Pricing section. It lists the models seen in transcripts that have no
 price, with the number of sessions each appears in, or prints `unpriced models: none`. Add the
 name exactly as listed, run `merlin scan` (or restart the server), then `merlin doctor` again:
-the model should be gone from the list.
+the model should be gone from the list. When Claude Code reported spend for an unpriced model,
+the section also says what it priced it at (`Claude Code priced it at $X; Merlin does not count
+that`).

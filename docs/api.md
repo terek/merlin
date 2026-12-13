@@ -33,9 +33,16 @@ examples below come from the synthetic fixtures (`testdata/`), trimmed.
   window, yet a turn or agent shows work: a final text or tool calls; `bestUSD` is 0 but the cost
   is not known to be 0. Show an em dash, not $0; it adds nothing to any total, and `backing.unknown`
   and `merlin doctor` count such sessions). `reportedUSD` + `uncoveredUSD` + `estimatedUncoveredUSD` =
-  `bestUSD`. `overheadUSD` is spend the harness reported that no transcript message explains; it
+  `bestUSD`. `reportedUSD` is the counted part of the harness's figure: its windows' `totalUSD`
+  less their `uncountedUSD`. `overheadUSD` is spend the harness reported that no transcript message explains; it
   is a session-level figure and is never spread over agents or turns, except through the
-  estimates below. `inheritedUSD` is history copied from another session that the other session
+  estimates below.
+  **Uncounted spend.** `uncountedUSD` (omitted when 0; session `cost`, `windows[]`, and the digest's `reported`) is what Claude Code reported for a model Merlin cannot count: a model
+  with no price at all (all of its reported dollars), or one priced only in `config.json` (the part
+  of the figure above Merlin's own price of the reported tokens, which counts). It is in no total
+  (not `reportedUSD`, `overheadUSD`, `rateDiffUSD` or `bestUSD`). A model of Merlin's built-in table
+  is not affected: Claude Code's figure counts and a difference stays in `rateDiffUSD`. A window
+  whose `byModel` entry has `unpriced: true` made `lowerBound` true: the model's cost is unknown. `inheritedUSD` is history copied from another session that the other session
   already paid for; it is not in `bestUSD`.
   `truncatedMessages` (omitted when 0) counts the owned messages the harness wrote down before
   they finished (null `stop_reason` on the last line; mostly sub-agent messages): their output
@@ -55,7 +62,8 @@ examples below come from the synthetic fixtures (`testdata/`), trimmed.
   figures.
   `unpricedMessages` (omitted when 0) counts the owned messages billed on a model with no price;
   they count $0. `lowerBound` (omitted when false) says `bestUSD` itself is a lower bound: an
-  unpriced message lies outside every reported window (inside one, the reported total covers it). All three are in the session list's `cost` and on `/api/cost?by=session`
+  unpriced message exists, or a reported window has spend on a model with no price (`unpriced` in its `byModel`,
+  counted in `uncountedUSD`, not in `bestUSD`). All three are in the session list's `cost` and on `/api/cost?by=session`
   rows too; `/api/cost`'s `backing.lowerBound` counts the sessions with `lowerBound`.
   `recordedUSD` (omitted when 0) is the part of `uncoveredUSD` that is the harness's own per-call figure
   (`Message.recorded`, Pi), not a recomputation. In the digest, an agent with `unrecorded: true` ran with no
@@ -391,7 +399,9 @@ Each of `cost.windows` carries, beside the harness's figures, `coveredUSD` (what
 messages inside the window add up to) and `overheadUSD` (`totalUSD` − `coveredUSD`, not clamped: what
 the harness reported in the window that no message explains, negative when the messages add up to
 more). The windows' `overheadUSD` add up to `reportedUSD` − `coveredUSD`; the session's `overheadUSD`
-is that, clamped at 0.
+is that, clamped at 0. A window's `uncountedUSD` (omitted when 0) is left out of its `overheadUSD`:
+`overheadUSD` = `totalUSD` − `uncountedUSD` − `coveredUSD`; the window's `totalUSD` stays the
+harness's raw figure.
 
 ```json
 {
@@ -891,11 +901,18 @@ clock hour with spend, `key` `2026-11-13T14` (the daemon's time zone; the repeat
 hours without spend are absent. It needs `since` and `until` no more than 14 local days apart (a 400 otherwise), takes
 every filter and every `split`, and its total equals `by=day`'s over the same range. A reported window's overhead is
 spread over the hours of its covered spend, as `by=day` spreads it over days; a compaction call falls in the hour it ran. `by=model` has a row
-`(overhead)` for reported spend no transcript message explains; `by=kind` has the row `sdk` for
+`(overhead)` for reported spend no transcript message explains, and a row named after a model whose spend
+Claude Code reported and Merlin does not count (`uncountedUSD`, below); `by=kind` has the row `sdk` for
 scripted runs; `by=session` lists scripted runs as one `scripted:<project>` row per project.
 A `by=session` row also carries `harness`, `project` and `lastActivityAt` (a scripted row only
 `project`), so it can be shown and linked without a second request; its cost is the session's
 whole best cost, whatever the range.
+Every row and `total` carries `uncountedUSD` (omitted when 0): reported spend left out of `totalUSD`
+(see the session cost above). A model's row can have only that. `unpriced` (omitted when empty) lists,
+by model name, every model with no price at all among the table's sessions, whichever harness
+(Codex too): `{model, sessions, messages, uncountedUSD}`, `messages` being the unpriced messages
+of that model and `uncountedUSD` (0 when the harness reported no figure) what Claude Code priced it at.
+A UI should say the total is a lower bound and point at `config.json` prices ([pricing.md](pricing.md)). The by=class, agent and depth splits leave uncounted spend out.
 `backing` counts the sessions in the table by cost flag. `sessions` counts the sessions behind
 the figure, scripted runs included. A row's `sessions` (and `sessions`) counts the sessions that
 spent something inside the row, so a scripted run that made no API call (it ended before the first

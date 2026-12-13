@@ -322,13 +322,13 @@
               }
             },
             "coveredUSD": 0.1157,
-            "overheadUSD": 0.0015000000000000013
+            "overheadUSD": 0.0015
           }
         ],
         "ownUSD": 0.1157,
         "coveredUSD": 0.1157,
         "uncoveredUSD": 0,
-        "overheadUSD": 0.0015000000000000013,
+        "overheadUSD": 0.0015,
         "inheritedUSD": 0,
         "ownMessages": 6,
         "inheritedMessages": 0
@@ -419,7 +419,10 @@
         "ownMessages": 1,
         "inheritedMessages": 3
       },
-      "inheritedTurns": [0, 1],
+      "inheritedTurns": [
+        0,
+        1
+      ],
       "firstOwnTurn": 2,
       "parent": {
         "parent": {
@@ -483,7 +486,10 @@
         "ownMessages": 1,
         "inheritedMessages": 3
       },
-      "inheritedTurns": [0, 1],
+      "inheritedTurns": [
+        0,
+        1
+      ],
       "firstOwnTurn": 2,
       "parent": {
         "parent": {
@@ -547,7 +553,9 @@
         "ownMessages": 1,
         "inheritedMessages": 1
       },
-      "inheritedTurns": [0],
+      "inheritedTurns": [
+        0
+      ],
       "firstOwnTurn": 1,
       "parent": {
         "parent": {
@@ -721,7 +729,10 @@
         "ownMessages": 1,
         "inheritedMessages": 3
       },
-      "inheritedTurns": [0, 1],
+      "inheritedTurns": [
+        0,
+        1
+      ],
       "firstOwnTurn": 2,
       "parent": {
         "parent": {
@@ -785,7 +796,10 @@
         "ownMessages": 1,
         "inheritedMessages": 3
       },
-      "inheritedTurns": [0, 1],
+      "inheritedTurns": [
+        0,
+        1
+      ],
       "firstOwnTurn": 2,
       "parent": {
         "parent": {

@@ -47,6 +47,10 @@ counts every run.
 --by model has a line "(overhead)": reported spend that belongs to no model
 because no transcript message accounts for it.
 
+Claude Code's own figure for a model Merlin has no price for is not counted: it is
+left out of COST, a line under the table gives the amount ("uncounted" in --json, on
+the model's row), and the total is a lower bound. Add a price to config.json to count it.
+
 Flags:
   --by B        project, day (newest first), model, session or kind
   --since D     spend since the start of the local day D ago: 7d, 2w, 36h, or a date
@@ -153,6 +157,7 @@ func doCost(by, project, since string, limit int, asJSON bool) error {
 			r.AttributedUSD += s.AttributedUSD
 			r.RecordedUSD += s.RecordedUSD
 			r.BilledUSD += s.BilledUSD
+			r.UncountedUSD += s.UncountedUSD
 		}
 		for _, p := range order {
 			perProject[p].Flag = string(moneyFlag(perProject[p].Money))
@@ -164,6 +169,7 @@ func doCost(by, project, since string, limit int, asJSON bool) error {
 			total.AttributedUSD += r.AttributedUSD
 			total.RecordedUSD += r.RecordedUSD
 			total.BilledUSD += r.BilledUSD
+			total.UncountedUSD += r.UncountedUSD
 			total.Compactions = addTally(total.Compactions, r.Compactions)
 			nSessions += r.Sessions
 		}
@@ -248,6 +254,8 @@ func doCost(by, project, since string, limit int, asJSON bool) error {
 			Rows     []costRowJSON `json:"rows"`
 			Total    catalog.Money `json:"total"`
 			Sessions int           `json:"sessions"`
+			// Unpriced lists the models Claude Code priced and Merlin cannot.
+			Unpriced []catalog.UnpricedModel `json:"unpriced,omitempty"`
 			Backing  struct {
 				Exact     int `json:"exact"`
 				Partial   int `json:"partial"`
@@ -257,7 +265,7 @@ func doCost(by, project, since string, limit int, asJSON bool) error {
 				Unknown   int `json:"unknown,omitempty"`
 				Scripted  int `json:"scriptedRuns"`
 			} `json:"backing"`
-		}{By: by, Since: sinceOut, Rows: rows, Total: total, Sessions: nSessions,
+		}{By: by, Since: sinceOut, Rows: rows, Total: total, Sessions: nSessions, Unpriced: w.cat.Unpriced(f),
 			Backing: struct {
 				Exact     int `json:"exact"`
 				Partial   int `json:"partial"`
@@ -322,6 +330,7 @@ func doCost(by, project, since string, limit int, asJSON bool) error {
 			rest.AttributedUSD += r.AttributedUSD
 			rest.RecordedUSD += r.RecordedUSD
 			rest.BilledUSD += r.BilledUSD
+			rest.UncountedUSD += r.UncountedUSD
 		}
 		more := fmt.Sprintf("… %d more rows", len(rows)-len(shown))
 		var line []string
@@ -375,6 +384,9 @@ func doCost(by, project, since string, limit int, asJSON bool) error {
 			}
 			fmt.Printf("Of %s: %s.\n", usd(total.TotalUSD), strings.Join(parts, "; "))
 		}
+	}
+	if total.UncountedUSD != 0 {
+		fmt.Printf("Not counted: %s that Claude Code reported for models Merlin does not price for you (no price, or beyond the price in config.json). See merlin doctor.\n", usd(total.UncountedUSD))
 	}
 	if line := compactionLine(total.Compactions); line != "" {
 		fmt.Println(line)

@@ -37,6 +37,8 @@ Cost block
               provider reported no charge; shown instead of attributed
   overhead    reported minus attributed inside the windows: calls not in the
               transcript. A session-level figure, never spread over turns/agents
+  not counted what the harness reported for a model Merlin has no price for
+              (or beyond your config.json price of it); in no total
   outside     spend outside every reported window, recomputed from tokens; it
               is added to the reported figure to give the best cost
   inherited   history copied from another session that the other session paid
@@ -279,8 +281,11 @@ func (p *printer) cost(d *model.SessionDigest, in catalog.SessionInfo) {
 				p.printf("  %-11s %10s   … and %d more\n", "", "", len(c.Windows)-6)
 				break
 			}
-			p.printf("  %-11s %10s     %s → %s\n", "", usd(wd.TotalUSD), stamp(wd.From), wd.To.Local().Format("Jan 2 15:04"))
+			p.printf("  %-11s %10s     %s → %s\n", "", usd(wd.TotalUSD-wd.UncountedUSD), stamp(wd.From), wd.To.Local().Format("Jan 2 15:04"))
 		}
+	}
+	if c.UncountedUSD != 0 {
+		row("not counted", c.UncountedUSD, fmt.Sprintf("what %s reported for a model Merlin does not price, or beyond your price of it; in no total", harnessTitle(in.Key.Harness)))
 	}
 	attributed := "recomputed from tokens, messages this session owns"
 	if c.TruncatedMessages > 0 {

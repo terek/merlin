@@ -73,6 +73,7 @@ import {
   WHO_STACK,
   type Window,
 } from './model'
+import { ADD_PRICE_TEXT, PRICING_DOC_URL, uncountedTitle, unpricedNotice, unpricedRowNote } from './unpriced'
 
 /** A table's share bar cannot be hatched: (overhead) is its solid hue there. */
 const tableColor = (c: string) => (c === HATCH ? 'var(--overhead)' : c)
@@ -261,6 +262,8 @@ export function CostPage() {
                 }
               />
 
+              <UnpricedNotice query={head} />
+
               <Limits
                 fromMs={w.fromMs}
                 toMs={w.toMs}
@@ -327,6 +330,7 @@ export function CostPage() {
                   <LensTable
                     query={byModel}
                     name="Model"
+                    unpricedRows
                     before={prevByModel}
                     tone={(r) => tableColor(modelColor(r.key))}
                     label={(r) =>
@@ -393,6 +397,27 @@ export function CostPage() {
 /** A section of the pane: the Overview's column-header style label, an action at the right, a hairline under. */
 const Section = FrameSection
 
+/** Under the headline, only when some model has no price: why the total is a lower bound, and how to fix it. */
+function UnpricedNotice({ query }: { query: CutQuery }) {
+  const n = unpricedNotice(query.data?.unpriced)
+  if (!n) return null
+  return (
+    <p
+      className="border-line border-b px-4 py-2 text-meta text-muted"
+      data-testid="unpriced-notice"
+      title={n.title || undefined}
+    >
+      <span className="mr-1 text-warn" aria-hidden="true">
+        ⚠
+      </span>
+      {n.text} {n.claudeCode && <>{n.claudeCode} </>}
+      <a className="text-accent hover:underline" href={PRICING_DOC_URL} target="_blank" rel="noopener noreferrer">
+        {ADD_PRICE_TEXT}
+      </a>
+    </p>
+  )
+}
+
 function Headline({
   query,
   change,
@@ -409,7 +434,10 @@ function Headline({
           <>
             <div className="flex flex-wrap items-baseline gap-x-8 gap-y-1">
               <span className="text-page" data-testid="total">
-                <Money usd={d.total.totalUSD} lowerBound={backingLowerBound(d.backing)} />
+                <Money
+                  usd={d.total.totalUSD}
+                  lowerBound={backingLowerBound(d.backing) || (unpricedNotice(d.unpriced)?.text ?? '')}
+                />
               </span>
               {change && (
                 <span className="text-body text-muted" title={change.title} data-testid="change">
@@ -781,6 +809,7 @@ function LensTable({
   footer,
   before,
   tone,
+  unpricedRows,
 }: {
   query: CutQuery
   name: string
@@ -790,6 +819,8 @@ function LensTable({
   before?: ReadonlyMap<string, number>
   /** The colour of a row's share bar (a CSS colour); the accent when absent. */
   tone?: (r: CostRow) => string
+  /** The rows are models: those in the table's `unpriced` read as lower bounds. */
+  unpricedRows?: boolean
 }) {
   return (
     <QueryBoundary
@@ -800,6 +831,7 @@ function LensTable({
     >
       {(d) => {
         const note = footer?.(d)
+        const unpriced = new Set(unpricedRows ? (d.unpriced ?? []).map((u) => u.model) : [])
         const rows = d.rows.filter((r) => !(r.key === '(unsplit)' && r.totalUSD === 0))
         // one cascade: each row's bar starts where the row above ended, so the segments walk once across the width
         const bars = cascade(
@@ -823,9 +855,24 @@ function LensTable({
               </thead>
               <tbody>
                 {rows.map((r, i) => (
-                  <tr key={r.key} className="h-[34px]" title={`${formatCount(r.sessions)} sessions`}>
+                  <tr
+                    key={r.key}
+                    className="h-[34px]"
+                    title={
+                      r.uncountedUSD
+                        ? `${formatCount(r.sessions)} sessions. ${uncountedTitle(r.uncountedUSD)}`
+                        : `${formatCount(r.sessions)} sessions`
+                    }
+                  >
                     <td className="min-w-0 px-4 py-1">
-                      <div className="truncate text-body">{label(r)}</div>
+                      <div className="truncate text-body">
+                        {label(r)}
+                        {!!r.uncountedUSD && (
+                          <span className="ml-2 text-meta text-muted" title={uncountedTitle(r.uncountedUSD)}>
+                            {cents(r.uncountedUSD)} not counted
+                          </span>
+                        )}
+                      </div>
                       <div
                         className="relative mt-0.5 h-[3px] overflow-hidden rounded-full bg-surface-2"
                         role="img"
@@ -843,7 +890,14 @@ function LensTable({
                       </div>
                     </td>
                     <td className="px-2 text-right">
-                      <Money usd={r.totalUSD} lowerBound={lowerBoundNote(0, 0, r.unrecordedAgents)} />
+                      <Money
+                        usd={r.totalUSD}
+                        lowerBound={
+                          unpriced.has(r.key)
+                            ? unpricedRowNote(r.uncountedUSD ?? 0)
+                            : lowerBoundNote(0, 0, r.unrecordedAgents)
+                        }
+                      />
                     </td>
                     {before ? (
                       <td className="hidden px-2 pr-4 text-right text-meta text-muted @min-[400px]:table-cell">

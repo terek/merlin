@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"maps"
+	"slices"
 	"sort"
 
 	"github.com/terek/merlin/internal/model"
@@ -17,6 +19,7 @@ func (c *Catalog) List(f Filter, lv Liveness) Listing {
 		for _, x := range v.selected(f) {
 			m := accountSpend[x.s]
 			m.add(x.reported, x.attributed, x.recorded, x.billed)
+			m.UncountedUSD += x.uncounted
 			m.Compactions.add(x.comp)
 			accountSpend[x.s] = m
 		}
@@ -36,7 +39,7 @@ func (c *Catalog) List(f Filter, lv Liveness) Listing {
 			if !hasSpend && !accountMatches(f.Account, s.d.Account) {
 				continue
 			}
-			in.Cost.BestUSD, in.Cost.ReportedUSD = m.TotalUSD, m.ReportedUSD
+			in.Cost.BestUSD, in.Cost.ReportedUSD, in.Cost.UncountedUSD = m.TotalUSD, m.ReportedUSD, m.UncountedUSD
 			in.Cost.RecordedUSD, in.Cost.BilledUSD = m.RecordedUSD, m.BilledUSD
 			in.Cost.UncoveredUSD, in.Cost.EstimatedUncoveredUSD = m.AttributedUSD+m.RecordedUSD, 0
 			in.Cost.Compactions = m.Compactions
@@ -128,6 +131,67 @@ func (c *Catalog) States(lv Liveness) map[model.SessionKey]State {
 		if s.d.Kind != model.KindSDK {
 			out[s.key] = lv.StateOf(s.key, s.d.LastActivityAt)
 		}
+	}
+	return out
+}
+
+// UnpricedModel is a model with no price among the selected sessions: Merlin cannot count
+// what it cost.
+type UnpricedModel struct {
+	Model string `json:"model"`
+	// Sessions is how many of the selected sessions used it.
+	Sessions int `json:"sessions"`
+	// Messages is how many unpriced messages of the model those sessions own.
+	Messages int `json:"messages"`
+	// UncountedUSD is what the harness itself reported for the model in those sessions' reported
+	// windows (0 when none did, as for Codex): not counted in any total.
+	UncountedUSD float64 `json:"uncountedUSD"`
+}
+
+// Unpriced lists every model with no price among the sessions selected by f (scripted ones
+// included unless f leaves them out), ordered by model name: the models of unpriced messages,
+// those a session's diagnostics list, and those its reported windows mark so.
+func (c *Catalog) Unpriced(f Filter) []UnpricedModel {
+	v, _, f := c.prepare(f, false)
+	f.States = nil
+	by := map[string]*UnpricedModel{}
+	for _, s := range v.sessions {
+		if !f.selects(s, "") || !accountMatches(f.Account, s.d.Account) {
+			continue
+		}
+		seen := map[string]bool{}
+		note := func(name string, messages int, usd float64) {
+			u := by[name]
+			if u == nil {
+				u = &UnpricedModel{Model: name}
+				by[name] = u
+			}
+			if !seen[name] {
+				seen[name] = true
+				u.Sessions++
+			}
+			u.Messages += messages
+			u.UncountedUSD += usd
+		}
+		for _, name := range s.d.Diagnostics.UnpricedModels {
+			note(name, 0, 0)
+		}
+		for _, m := range s.own {
+			if m.Unpriced {
+				note(m.Model, 1, 0)
+			}
+		}
+		for _, w := range s.windows {
+			for name, r := range w.ByModel {
+				if r.Unpriced {
+					note(name, 0, r.UncountedUSD)
+				}
+			}
+		}
+	}
+	out := make([]UnpricedModel, 0, len(by))
+	for _, name := range slices.Sorted(maps.Keys(by)) {
+		out = append(out, *by[name])
 	}
 	return out
 }

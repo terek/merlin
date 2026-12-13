@@ -48,6 +48,11 @@ export interface Money {
   attributedUSD: number
   recordedUSD?: number
   billedUSD?: number
+  /**
+   * What Claude Code reported for a model Merlin cannot price (or beyond Merlin's own price of it): in no total,
+   * so it is not part of totalUSD. Shown apart; absent when none.
+   */
+  uncountedUSD?: number
   /** Compaction calls in the same scope, estimated; see CompactionTally. */
   compactions?: CompactionTally
 }
@@ -467,6 +472,10 @@ export interface ReportedModel {
   cacheCreationTokens?: number
   webSearchRequests?: number
   usd: number
+  /** The part of `usd` left out of every total (see Money.uncountedUSD). */
+  uncountedUSD?: number
+  /** The model has no price at all: all of `usd` is uncounted and the session's cost is a lower bound. */
+  unpriced?: boolean
 }
 
 export interface ReportedWindow {
@@ -482,6 +491,8 @@ export interface ReportedWindow {
   estimatedUSD?: number
   /** Set when the cap applies: the share of each message's estimatedUSD that is counted. */
   estimateScale?: number
+  /** The part of totalUSD that is in no total (models Merlin cannot price); overheadUSD leaves it out. */
+  uncountedUSD?: number
   /** totalUSD minus the reported tokens at Merlin's prices: the harness charging other rates, not missing calls. */
   rateDiffUSD?: number
 }
@@ -507,6 +518,8 @@ export interface SessionCost {
   lowerBound?: boolean
   /** The session's compaction calls, estimated; see CompactionTally. */
   compactions?: CompactionTally
+  /** What the harness reported for models Merlin cannot price: not in reportedUSD or bestUSD. */
+  uncountedUSD?: number
   windows?: ReportedWindow[]
   /** Attributed cost of the messages this session owns, agents included. */
   ownUSD: number
@@ -1000,6 +1013,16 @@ export interface CostRow extends Money {
   split?: CostSplitEntry[]
 }
 
+/** A model with no price among a cost table's sessions (any harness): its cost is not in the total. */
+export interface UnpricedModel {
+  model: string
+  sessions: number
+  /** Unpriced messages of the model. */
+  messages: number
+  /** What Claude Code priced the model at in those sessions; 0 when it reported nothing. Not counted. */
+  uncountedUSD: number
+}
+
 export interface CostBacking {
   exact: number
   partial: number
@@ -1030,6 +1053,8 @@ export interface CostTable {
   backing: CostBacking
   /** Rows were cut to `limit`; total still covers every row. */
   truncated?: boolean
+  /** Models with no price among the table's sessions, by name; absent when none: the total is a lower bound. */
+  unpriced?: UnpricedModel[]
 }
 
 // ---- errors ---------------------------------------------------------------------------

@@ -590,6 +590,7 @@ func (a *API) handleCost(w http.ResponseWriter, r *http.Request) {
 			row.AttributedUSD += s.AttributedUSD
 			row.RecordedUSD += s.RecordedUSD
 			row.BilledUSD += s.BilledUSD
+			row.UncountedUSD += s.UncountedUSD
 		}
 		for _, p := range order {
 			out.Rows = append(out.Rows, *perProject[p])
@@ -600,6 +601,7 @@ func (a *API) handleCost(w http.ResponseWriter, r *http.Request) {
 			out.Total.AttributedUSD += row.AttributedUSD
 			out.Total.RecordedUSD += row.RecordedUSD
 			out.Total.BilledUSD += row.BilledUSD
+			out.Total.UncountedUSD += row.UncountedUSD
 			out.Sessions += row.Sessions
 		}
 	} else {
@@ -705,6 +707,7 @@ func (a *API) handleCost(w http.ResponseWriter, r *http.Request) {
 		out.Backing.ScriptedRuns += s.Count
 		out.Backing.RefusedRuns += s.Refused
 	}
+	out.Unpriced = cat.Unpriced(f)
 	a.json(w, http.StatusOK, out)
 }
 

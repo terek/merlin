@@ -43,8 +43,8 @@ const (
 )
 
 // Money is a dollar amount split by where it comes from. TotalUSD = ReportedUSD +
-// AttributedUSD + RecordedUSD. Reported is spend inside a harness-reported window (the
-// window's total, overhead included); attributed is spend outside every window, recomputed
+// AttributedUSD + RecordedUSD. Reported is the counted spend inside a harness-reported
+// window (the window's total less what Merlin does not count, overhead included); attributed is spend outside every window, recomputed
 // from tokens; recorded is spend outside every window that is the harness's own per-call
 // figure (Pi), not recomputed. BilledUSD is the part of RecordedUSD the provider reported as
 // its charge.
@@ -54,6 +54,10 @@ type Money struct {
 	AttributedUSD float64 `json:"attributedUSD"`
 	RecordedUSD   float64 `json:"recordedUSD,omitempty"`
 	BilledUSD     float64 `json:"billedUSD,omitempty"`
+	// UncountedUSD is reported spend Merlin leaves out of TotalUSD: what a harness reported
+	// for a model Merlin has no price for, or beyond the user's own price of it. It is not
+	// part of TotalUSD, and a by-model row carries it under the model's name.
+	UncountedUSD float64 `json:"uncountedUSD,omitempty"`
 	// Compactions is the estimated cost of the compaction calls in the same scope; see
 	// CompactionTally for how it relates to TotalUSD.
 	Compactions CompactionTally `json:"compactions,omitzero"`
@@ -71,7 +75,7 @@ func (m *Money) add(reported, attributed, recorded, billed float64) {
 // Money returns the session's best cost split by source: reported windows, recomputed
 // attribution, and the harness's recorded per-call figures. Total is BestUSD.
 func (c *SessionCost) Money() Money {
-	return Money{TotalUSD: c.BestUSD, ReportedUSD: c.ReportedUSD,
+	return Money{TotalUSD: c.BestUSD, ReportedUSD: c.ReportedUSD, UncountedUSD: c.UncountedUSD,
 		AttributedUSD: c.UncoveredUSD + c.EstimatedUncoveredUSD - c.RecordedUSD,
 		RecordedUSD:   c.RecordedUSD, BilledUSD: c.BilledUSD, Compactions: c.Compactions}
 }
@@ -124,10 +128,14 @@ type SessionCost struct {
 	BestUSD float64  `json:"bestUSD"`
 	Flag    CostFlag `json:"flag"`
 
-	// ReportedUSD is the sum of the session's reported windows (windows another session
-	// owns are not included). Windows lists them.
+	// ReportedUSD is the counted part of the session's reported windows: the sum of their
+	// TotalUSD less UncountedUSD (windows another session owns are not included). Windows
+	// lists them.
 	ReportedUSD float64      `json:"reportedUSD"`
 	Windows     []WindowCost `json:"windows,omitempty"`
+	// UncountedUSD sums the windows' UncountedUSD: what the harness reported for models
+	// Merlin has no price for, or beyond the user's own price of them. It is in no total.
+	UncountedUSD float64 `json:"uncountedUSD,omitempty"`
 
 	// OwnUSD is the attributed cost of the messages this session owns, subagents
 	// included. CoveredUSD of it lies inside a window, UncoveredUSD outside every window.
@@ -136,7 +144,7 @@ type SessionCost struct {
 	UncoveredUSD float64 `json:"uncoveredUSD"`
 
 	// OverheadUSD = ReportedUSD - CoveredUSD, clamped at 0: what the harness reported
-	// that no transcript message explains. A session-level figure, never spread over
+	// (and Merlin counts) that no transcript message and no reported model explains. A session-level figure, never spread over
 	// agents or turns.
 	OverheadUSD float64 `json:"overheadUSD"`
 
@@ -175,8 +183,10 @@ type SessionCost struct {
 	// UnrecordedAgents is how many agent runs the harness kept no record of (the digest's
 	// Cost.UnrecordedAgents): their spend is unknown, not $0, so every dollar figure is "at least".
 	UnrecordedAgents int `json:"unrecordedAgents,omitempty"`
-	// LowerBound: BestUSD is a lower bound, because an unpriced message lies outside every
-	// reported window (inside one, the reported total already covers it).
+	// LowerBound: BestUSD is a lower bound, because a message the session owns has a model
+	// with no price (Message.Unpriced, inside a reported window or outside every one), or a
+	// reported window has spend on such a model (UncountedUSD): the harness's own figure for
+	// it is not counted.
 	LowerBound bool `json:"lowerBound,omitempty"`
 	// Compactions is the estimated cost of the session's compaction calls, main agent and
 	// sub-agents; see CompactionTally.
@@ -188,9 +198,10 @@ type WindowCost struct {
 	model.ReportedWindow
 	// CoveredUSD is the attributed cost of the session's own messages inside the window.
 	CoveredUSD float64 `json:"coveredUSD"`
-	// OverheadUSD = TotalUSD - CoveredUSD: what the harness reported in the window that no
-	// message explains, negative when the messages add up to more. Not clamped, so the
-	// windows add up to ReportedUSD - CoveredUSD.
+	// OverheadUSD = TotalUSD - UncountedUSD - CoveredUSD: what the harness reported in the
+	// window that no message and no reported model explains, negative when the messages add
+	// up to more. Not clamped, so the windows add up to ReportedUSD - CoveredUSD. TotalUSD
+	// (the embedded window's) stays the harness's raw figure; UncountedUSD sits beside it.
 	OverheadUSD float64 `json:"overheadUSD"`
 	// EstimatedUSD is the estimated output of the window's truncated messages, capped at
 	// OverheadUSD - RateDiffUSD (never below 0): the part of the overhead it explains. EstimateScale is set

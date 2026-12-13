@@ -2,6 +2,8 @@ package catalog
 
 import (
 	"hash/fnv"
+	"maps"
+	"math"
 	"slices"
 	"sort"
 	"strconv"
@@ -36,6 +38,7 @@ type fact struct {
 	hour       int8  // local clock hour 0-23 of the message; -1 when the fact has no day
 	minute     int64 // the message's UTC minute (Unix seconds / 60, rounded down); meaningful only when day != ""
 	reported   float64
+	uncounted  float64         // reported spend left out of every total, under the reported model's name; nothing else set
 	attributed float64         // outside every window, recomputed; excludes recorded
 	recorded   float64         // outside every window, the harness's own figure
 	billed     float64         // part of recorded the provider charged
@@ -370,7 +373,7 @@ func sessionWindows(d *model.SessionDigest) []model.ReportedWindow {
 		if r.TotalUSD == 0 {
 			return nil
 		}
-		ws = []model.ReportedWindow{{From: d.StartedAt, To: d.LastActivityAt, TotalUSD: r.TotalUSD, ByModel: r.ByModel}}
+		ws = []model.ReportedWindow{{From: d.StartedAt, To: d.LastActivityAt, TotalUSD: r.TotalUSD, UncountedUSD: r.UncountedUSD, ByModel: r.ByModel}}
 	}
 	sort.SliceStable(ws, func(i, j int) bool { return ws[i].From.Before(ws[j].From) })
 	out := ws[:0]
@@ -609,6 +612,7 @@ func (v *view) costs() {
 			}
 			if m.Unpriced {
 				c.UnpricedMessages++
+				c.LowerBound = true
 			} else {
 				priced++
 				if m.Recorded {
@@ -636,7 +640,6 @@ func (v *view) costs() {
 				} else {
 					agSums[k][AgentSub] += m.EstimatedUSD
 				}
-				c.LowerBound = c.LowerBound || m.Unpriced
 				continue
 			}
 			c.CoveredUSD += m.USD
@@ -691,8 +694,19 @@ func (v *view) costs() {
 			v.facts = append(v.facts, f)
 		}
 		for wi, w := range s.windows {
-			c.ReportedUSD += w.TotalUSD
-			over := w.TotalUSD - coveredBy[wi]
+			c.ReportedUSD += w.TotalUSD - w.UncountedUSD
+			c.UncountedUSD += w.UncountedUSD
+			for _, name := range slices.Sorted(maps.Keys(w.ByModel)) {
+				r := w.ByModel[name]
+				if r.Unpriced && r.USD > 0 {
+					c.LowerBound = true
+				}
+				if r.UncountedUSD != 0 {
+					v.spreadWindow(s, w, perWin[wi], coveredBy[wi], name, r.UncountedUSD, true)
+				}
+			}
+			// a window the messages explain to the last cent leaves float noise, not overhead
+			over := math.Round((w.TotalUSD-w.UncountedUSD-coveredBy[wi])*1e9) / 1e9
 			c.Windows[wi].CoveredUSD, c.Windows[wi].OverheadUSD = coveredBy[wi], over
 			c.RateDiffUSD += w.RateDiffUSD
 			// Inside a window the estimates explain part of the overhead, never more of it
@@ -706,32 +720,11 @@ func (v *view) costs() {
 				}
 				c.EstimatedCoveredUSD += capped
 			}
-			switch {
-			case over == 0:
-			case coveredBy[wi] > 0:
-				// Spread the window's overhead over its days in proportion to the covered
-				// spend of each day, so the days add up to the window's total.
-				shares, shareSum := windowShares(w)
-				for _, d := range perWin[wi] {
-					amount := over * d.usd / coveredBy[wi]
-					f := fact{s: s, account: s.d.Account, day: d.day, hour: d.hour, minute: d.minute, model: OverheadModel, reported: amount}
-					f.cls.addScaled(amount, shares, shareSum)
-					f.ag[AgentUnsplit] = amount
-					v.facts = append(v.facts, f)
-				}
-			default:
-				at := w.To
-				if at.IsZero() {
-					at = w.From
-				}
-				shares, shareSum := windowShares(w)
-				f := fact{s: s, account: s.d.Account, day: v.day(at), hour: v.hour(at), minute: minuteOf(at), model: OverheadModel, reported: over}
-				f.cls.addScaled(over, shares, shareSum)
-				f.ag[AgentUnsplit] = over
-				v.facts = append(v.facts, f)
+			if over != 0 {
+				v.spreadWindow(s, w, perWin[wi], coveredBy[wi], OverheadModel, over, false)
 			}
 		}
-		over := c.ReportedUSD - c.CoveredUSD
+		over := math.Round((c.ReportedUSD-c.CoveredUSD)*1e9) / 1e9
 		if over < 0 {
 			if over < -1e-9 {
 				v.diag.OverheadClamped++
@@ -766,6 +759,44 @@ func (v *view) costs() {
 			v.diag.Scripted++
 		}
 	}
+}
+
+// spreadWindow adds the facts of an amount of a reported window that no message explains:
+// the window's overhead (model OverheadModel, counted in the total) or the uncounted part of
+// a reported model's figure (under that model's name, in no total). Over the window's days,
+// hours and minutes in proportion to their covered spend so that they add up to the amount;
+// a window with no covered spend takes it at its end. Only the counted amount is split by
+// price class and by agent.
+func (v *view) spreadWindow(s *sess, w model.ReportedWindow, days []dayAmount, coveredUSD float64, name string, amount float64, uncounted bool) {
+	add := func(day string, hour int8, minute int64, a float64, shares classSplit, shareSum float64) {
+		f := fact{s: s, account: s.d.Account, day: day, hour: hour, minute: minute, model: name, depth: depthNone}
+		if uncounted {
+			f.uncounted = a
+		} else {
+			f.reported = a
+			f.cls.addScaled(a, shares, shareSum)
+			f.ag[AgentUnsplit] = a
+		}
+		v.facts = append(v.facts, f)
+	}
+	var shares classSplit
+	var shareSum float64
+	if !uncounted {
+		shares, shareSum = windowShares(w)
+	}
+	if coveredUSD > 0 {
+		// Spread the amount over the window's days in proportion to the covered spend of
+		// each day, so the days add up to the window's total.
+		for _, d := range days {
+			add(d.day, d.hour, d.minute, amount*d.usd/coveredUSD, shares, shareSum)
+		}
+		return
+	}
+	at := w.To
+	if at.IsZero() {
+		at = w.From
+	}
+	add(v.day(at), v.hour(at), minuteOf(at), amount, shares, shareSum)
 }
 
 // compactionDepth is the band of a compaction call's context, none when it has no token count.
