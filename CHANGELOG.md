@@ -4,6 +4,8 @@ What changed in each release of Merlin Explorer for the people using it, newest 
 
 ## Unreleased
 
+- Count Codex usage across all rollout segments of the same thread.
+
 ## 0.11.0 — 2026-12-13
 
 - Prices for Claude Fable 5.2, Mythos 5.2, 5.1 and 5, the retired Opus 4.1 and 4, and GPT-6.3 Astra, GPT-6.2 Astra and Sol and GPT-6.1 Terra: sessions on them are no longer lower bounds.

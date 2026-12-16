@@ -8,9 +8,12 @@ have a different shape and are indexed as far as it overlaps (see [Older rollout
 
 ## Files
 
-- `sessions/YYYY/MM/DD/rollout-<local time>-<thread id>.jsonl`: one file per **thread** (a
+- `sessions/YYYY/MM/DD/rollout-*.jsonl`: one or more files per **thread** (a
   conversation of one agent). The user's conversation and every subagent, review and approval
-  reviewer is a thread of its own.
+  reviewer is a thread of its own. Segments sharing `session_meta.id` are read in path order;
+  identical lines copied from earlier segments and repeated usage response IDs are counted once.
+  Every segment participates in the session fingerprint. Files with conflicting session IDs
+  for the same thread are ignored with a warning, keeping the first tree.
 - `session_index.jsonl`: one line per rename, `{"id", "thread_name", "updated_at"}`; the last
   line for an id wins. It is the session title, so it is part of every session's fingerprint.
 - `state_5.sqlite`, `thread_history_1.sqlite`, `logs_*.sqlite`: Codex's own indexes. Not read.
@@ -43,7 +46,8 @@ So are an `item_completed` item of another type (`item_completed/<type>`; `(none
 has no item), a `UserMessage` content part (`item_completed/UserMessage/<type>`), a `FileChange`
 that is not `add`, `delete` or `update` (`item_completed/FileChange/<kind>`), a subagent source of a
 kind the parser does not know (`session_meta/source/other`), and a fork whose parent or history base
-is not on disk (`fork/parent_missing`, `fork/history_base_missing`). `McpToolCall`,
+is not on disk (`fork/parent_missing`, `fork/history_base_missing`), as is a byte-only
+fork cutoff into a split parent (`fork/ambiguous_byte_offset`). `McpToolCall`,
 `SubAgentActivity`, `CollabAgentToolCall`, `ContextCompaction`, `Reasoning`, `FunctionCallOutput`
 and `ExitedReviewMode` items are known and ignored (other records carry them). On one machine's 0.164
 rollouts the remaining unknown item types are `Extension` and `ImageView`.
@@ -114,13 +118,17 @@ API calls are in the review thread only.
   `inheritsContext`.
 - **A fork from the UI** starts a new session whose `session_meta` has `forked_from_id` and
   `history_base {thread_id, end_byte_offset, end_ordinal_exclusive}`: nothing is copied, the file
-  points into the parent's. The digest reads the parent's file up to that point as inherited
+  points into the parent's. The digest reads the parent's history up to that point as inherited
   turns and messages (they share ids with the parent, so the catalog bills them once) and sets
-  `lineage.forkedFrom` to the parent session and its last copied turn. The parent's file is part
-  of the fork's fingerprint.
+  `lineage.forkedFrom` to the parent session and its last copied turn. All parent segments are part
+  of the fork's fingerprint. For a split parent, an ordinal cutoff bounds all segments; unnumbered
+  records are included only within the first segment's byte-bounded prefix. With only a byte
+  cutoff, the first segment is read as before because the referenced segment cannot be identified;
+  the digest reports `fork/ambiguous_byte_offset`.
 - **A fork started by the model** (`fork_thread`) has `forked_from_id` only; the catalog links it
   by the marker alone.
-- **Resume** appends to the same file; there is no marker beyond a time gap and a new
+- **Resume** may append to a file or create another segment for the same thread; there is no
+  marker beyond a time gap and a new
   `thread_settings_applied`. In 0.137 each resume also writes another `session_meta` with the same
   `id` and `thread_source: user` (58 of the 62 `session_meta` records of the corpus's four threads
   are such repeats, which this reading takes as resumes; the threads have 16, 4, 39 and 3 records).
