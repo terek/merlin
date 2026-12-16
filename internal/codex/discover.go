@@ -28,7 +28,7 @@ type source struct {
 	ProjectKey string
 	Files      []fileRef // the tree's rollouts, sorted by path
 	// Bases are the rollouts a fork inherits history from (history_base), by thread id.
-	Bases map[string]string
+	Bases map[string][]string
 	// ForkSession is the session the root thread forked from (forked_from_id names a thread).
 	ForkSession string
 	// Missing counts what a fork points at that is not in CODEX_HOME: "fork/parent_missing"
@@ -126,14 +126,23 @@ func (c *metaCache) scan(home string) ([]source, []string, error) {
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].path < files[j].path })
 
+	// A thread's segments must agree on their session tree. Retain the first
+	// path when metadata conflicts, as discovery did for duplicate threads.
 	byThread := map[string]*scanned{}
+	segments := map[string][]*scanned{}
+	byPath := map[string]*scanned{}
 	for i := range files {
 		f := &files[i]
-		if prev, dup := byThread[f.meta.ID]; dup {
-			warnings = append(warnings, fmt.Sprintf("thread %s found in two files; ignoring %s, keeping %s", f.meta.ID, f.path, prev.path))
-			continue
+		if prev := byThread[f.meta.ID]; prev != nil {
+			if sessionOf(prev.meta) != sessionOf(f.meta) {
+				warnings = append(warnings, fmt.Sprintf("thread %s has conflicting sessions; ignoring %s, keeping %s", f.meta.ID, f.path, prev.path))
+				continue
+			}
+		} else {
+			byThread[f.meta.ID] = f
 		}
-		byThread[f.meta.ID] = f
+		byPath[f.path] = f
+		segments[f.meta.ID] = append(segments[f.meta.ID], f)
 	}
 
 	index := filepath.Join(home, "session_index.jsonl")
@@ -143,7 +152,7 @@ func (c *metaCache) scan(home string) ([]source, []string, error) {
 	var order []string
 	for i := range files {
 		f := &files[i]
-		if byThread[f.meta.ID] != f {
+		if byPath[f.path] == nil {
 			continue
 		}
 		id := sessionOf(f.meta)
@@ -162,7 +171,7 @@ func (c *metaCache) scan(home string) ([]source, []string, error) {
 		var fp []model.SourceFile
 		for _, f := range s.Files {
 			sc := byThread[f.Thread]
-			fp = append(fp, sourceFile(sc.path, sc.info))
+			fp = append(fp, sourceFile(f.Path, byPath[f.Path].info))
 			if f.Thread == id {
 				rootCwd = sc.meta.Cwd
 				if from := sc.meta.ForkedFromID; from != "" {
@@ -182,14 +191,19 @@ func (c *metaCache) scan(home string) ([]source, []string, error) {
 					s.miss("fork/history_base_missing")
 					break
 				}
-				if s.Bases[hb.ThreadID] != "" {
+				if len(s.Bases[hb.ThreadID]) != 0 {
 					break
 				}
 				if s.Bases == nil {
-					s.Bases = map[string]string{}
+					s.Bases = map[string][]string{}
 				}
-				s.Bases[hb.ThreadID] = base.path
-				fp = append(fp, sourceFile(base.path, base.info))
+				if len(segments[hb.ThreadID]) > 1 && hb.EndByteOffset > 0 && hb.EndOrdinalExclusive <= 0 {
+					s.miss("fork/ambiguous_byte_offset")
+				}
+				for _, segment := range segments[hb.ThreadID] {
+					s.Bases[hb.ThreadID] = append(s.Bases[hb.ThreadID], segment.path)
+					fp = append(fp, sourceFile(segment.path, segment.info))
+				}
 				hb = base.meta.HistoryBase
 			}
 		}
