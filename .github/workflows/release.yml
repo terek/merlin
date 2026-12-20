@@ -7,7 +7,7 @@ name: Release
 #   - "Run workflow" button     -> build an arbitrary version on demand. A version with a
 #                                  dash (0.2.0-rc1) is published as a pre-release, which
 #                                  GitHub does not serve as "latest", so merlin.dev/install.sh
-#                                  keeps pointing at the previous real release.
+#                                  and install.ps1 keep pointing at the previous real release.
 #
 # The release notes are the version's section of CHANGELOG.md (scripts/changelog-notes.sh).
 # A tag without one fails in `prepare`, before anything is built.
@@ -364,8 +364,9 @@ jobs:
           cp dist/merlin-linux-x64 dist/merlin-linux-x64-musl
           cp dist/merlin-linux-arm64 dist/merlin-linux-arm64-musl
           cp install.sh dist/install.sh
+          cp install.ps1 dist/install.ps1
           cd dist
-          # Checksums over the binaries only (not install.sh: that one is fetched from the release).
+          # Checksums over the binaries only (not install.sh or install.ps1: those are fetched from the release).
           sha256sum merlin-* > SHA256SUMS
           ls -l
           cat SHA256SUMS
@@ -397,6 +398,7 @@ jobs:
         run: |
           expected="SHA256SUMS
           SHA256SUMS.sig
+          install.ps1
           install.sh
           merlin-darwin-arm64
           merlin-darwin-x64

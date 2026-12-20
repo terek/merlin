@@ -93,6 +93,16 @@ jobs:
         shell: pwsh
         run: scripts/release-smoke.ps1 bin/merlin-windows-x64.exe 0.0.0-ci
 
+      # install.ps1 against a local server and the cross-built .exe, in Windows PowerShell 5.1
+      # and in pwsh 7 (it changes the runner's user PATH and restores it).
+      - name: Test install.ps1 (Windows PowerShell 5.1)
+        shell: powershell
+        run: scripts/install_test.ps1 bin
+
+      - name: Test install.ps1 (pwsh)
+        shell: pwsh
+        run: scripts/install_test.ps1 bin
+
   # GitHub's Windows 11 arm64 runner, free for public repositories since April 2025.
   smoke-windows-arm64:
     needs: checks
@@ -108,3 +118,7 @@ jobs:
       - name: Smoke test windows-arm64
         shell: pwsh
         run: scripts/release-smoke.ps1 bin/merlin-windows-arm64.exe 0.0.0-ci
+
+      - name: Test install.ps1 (pwsh)
+        shell: pwsh
+        run: scripts/install_test.ps1 bin
