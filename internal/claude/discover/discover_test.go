@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -274,6 +275,9 @@ func TestFingerprintChanges(t *testing.T) {
 }
 
 func TestUnreadableDirIsWarning(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a directory cannot be made unreadable with permission bits on Windows")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root can read everything")
 	}

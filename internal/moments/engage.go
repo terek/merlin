@@ -8,6 +8,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/terek/merlin/internal/fsx"
 )
 
 // EngagedFile is the file under MERLIN_HOME that remembers which suggestions the person opened and
@@ -124,7 +126,7 @@ func RecordEngagement(home, moment, action string, at time.Time) error {
 		os.Remove(tmp.Name())
 		return err
 	}
-	if err := os.Rename(tmp.Name(), filepath.Join(home, EngagedFile)); err != nil {
+	if err := fsx.Rename(tmp.Name(), filepath.Join(home, EngagedFile)); err != nil {
 		os.Remove(tmp.Name())
 		return err
 	}

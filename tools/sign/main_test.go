@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -19,7 +20,7 @@ func TestRoundTrip(t *testing.T) {
 	if err := run([]string{"keygen", keyFile}, &out, ""); err != nil {
 		t.Fatal(err)
 	}
-	if fi, _ := os.Stat(keyFile); fi == nil || fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(keyFile); fi == nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
 		t.Errorf("private key mode: %v", fi)
 	}
 	if err := run([]string{"keygen", keyFile}, &out, ""); err == nil {

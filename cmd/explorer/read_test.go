@@ -84,7 +84,7 @@ func (e *readEnv) run(extraEnv []string, args ...string) (stdout, stderr string,
 	e.t.Helper()
 	cmd := exec.Command(os.Args[0], args...)
 	cmd.Env = append([]string{
-		"PATH=" + os.Getenv("PATH"), "HOME=" + e.t.TempDir(),
+		"PATH=" + os.Getenv("PATH"), "HOME=" + e.t.TempDir(), "USERPROFILE=" + e.t.TempDir(),
 		"EXPLORER_TEST_AS_CLI=1", "MERLIN_HOME=" + e.home, "CLAUDE_CONFIG_DIR=" + e.claud,
 		"TZ=" + testTZ, "EXPLORER_NOW=" + testNow, "EXPLORER_TEST_ALIVE_PIDS=4242,4343",
 	}, extraEnv...)

@@ -25,6 +25,22 @@ var (
 	buildErr  error
 )
 
+// skipWindows skips a test that cannot run on Windows yet; why names the reason or the bead.
+func skipWindows(t *testing.T, why string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip(why)
+	}
+}
+
+// exeSuffix is the extension of an executable on this OS.
+func exeSuffix() string {
+	if runtime.GOOS == "windows" {
+		return ".exe"
+	}
+	return ""
+}
+
 // binary builds the explorer binary once for the tests that need a real process.
 func binary(t *testing.T) string {
 	t.Helper()
@@ -34,8 +50,8 @@ func binary(t *testing.T) string {
 			buildErr = err
 			return
 		}
-		binPath = filepath.Join(dir, "merlin")
-		out, err := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-o", binPath, ".").CombinedOutput()
+		binPath = filepath.Join(dir, "merlin"+exeSuffix())
+		out, err := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"+exeSuffix()), "build", "-o", binPath, ".").CombinedOutput()
 		if err != nil {
 			buildErr = fmt.Errorf("go build: %v\n%s", err, out)
 		}
@@ -119,6 +135,14 @@ func startServeEnv(t *testing.T, env []string, home, cfg string, extra ...string
 
 func (p *serveProc) terminate(t *testing.T) int {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		// Windows has no SIGTERM to send to another process. The process is killed, so
+		// the clean-shutdown half of these tests is not covered there yet.
+		t.Log("windows: no SIGTERM; killing serve instead of asking it to stop")
+		p.cmd.Process.Kill()
+		p.cmd.Wait()
+		return 0
+	}
 	if err := p.cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
@@ -212,6 +236,7 @@ func TestServeDoesNotAddHooks(t *testing.T) {
 
 // Once hooks are installed, serve keeps them, in the config dir only, pointing at itself.
 func TestServeRefreshesInstalledHooks(t *testing.T) {
+	skipWindows(t, "hooks are shell scripts (notify.sh): merlin-dsj.6")
 	home := t.TempDir()
 	cfg := copyTree(t, fixtures.ClaudeDir())
 	install := exec.Command(binary(t), "hooks", "install")
@@ -323,6 +348,7 @@ func TestServeSharesTheHomeWithTheEarlierProgram(t *testing.T) {
 // merlin hooks install codex edits hooks.json in CODEX_HOME only; serve then keeps those
 // hooks and adds none for Claude Code; uninstall removes them.
 func TestHooksForCodex(t *testing.T) {
+	skipWindows(t, "hooks are shell scripts (notify.sh): merlin-dsj.6")
 	home := t.TempDir()
 	cfg := copyTree(t, fixtures.ClaudeDir())
 	codexHome := t.TempDir()

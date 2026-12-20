@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -185,6 +186,9 @@ func TestStatusReadsCodexTrust(t *testing.T) {
 
 // The script runs `merlin hook codex`, prints nothing and forwards stdin.
 func TestScriptRunsHookCodex(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the hook is a /bin/sh script: merlin-dsj.6")
+	}
 	cfg := setup(t, nil)
 	if _, err := Install(cfg); err != nil {
 		t.Fatal(err)

@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/terek/merlin/internal/fsx"
 )
 
 // SetKey sets one top-level key of <home>/config.json to the JSON encoding of value and
@@ -65,7 +67,7 @@ func SetKey(home, key string, value any) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	return fsx.Rename(tmp.Name(), path)
 }
 
 // SetAutoUpgrade writes the "autoUpgrade" key: true, false or "patch".

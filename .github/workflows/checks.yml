@@ -43,3 +43,89 @@ jobs:
         run: |
           OUT_DIR="$RUNNER_TEMP/dist" scripts/release-build.sh 0.0.0-ci linux-x64
           scripts/release-smoke.sh "$RUNNER_TEMP/dist/merlin-linux-x64" 0.0.0-ci
+
+  # Native Windows: vet, tests, a build without the UI, and a start-and-serve run on the
+  # fixtures. The .exe is uploaded so it can be tried by hand.
+  windows:
+    runs-on: windows-latest
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - run: go vet ./...
+
+      - run: go test ./...
+
+      # Build and smoke run even when a test fails, so one run shows everything that is wrong.
+      - name: Build
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          go build -ldflags "-X main.version=0.0.0-ci" -o dist/merlin.exe ./cmd/explorer
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # A scratch home for every place Merlin or a harness looks in, so nothing under the
+      # runner's real profile is read or written, and the fixtures stand in for ~/.claude.
+      - name: Smoke test
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        env:
+          HOME: ${{ runner.temp }}\smoke
+          USERPROFILE: ${{ runner.temp }}\smoke
+          MERLIN_HOME: ${{ runner.temp }}\smoke\merlin
+          CODEX_HOME: ${{ runner.temp }}\smoke\codex
+          PI_CODING_AGENT_DIR: ${{ runner.temp }}\smoke\pi
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $PWD 'dist\merlin.exe'
+          $env:CLAUDE_CONFIG_DIR = Join-Path $PWD 'testdata\claude'
+          New-Item -ItemType Directory -Force -Path $env:HOME | Out-Null
+
+          $got = (& $exe version | Out-String).Trim()
+          if ($got -ne 'merlin 0.0.0-ci') { throw "version: got '$got', want 'merlin 0.0.0-ci'" }
+
+          $port = 7461
+          $log = Join-Path $env:HOME 'serve.out.log'
+          $errlog = Join-Path $env:HOME 'serve.err.log'
+          $p = Start-Process -FilePath $exe -PassThru -NoNewWindow `
+            -ArgumentList 'serve', '--no-hooks', '--no-auto-upgrade', '--port', $port `
+            -RedirectStandardOutput $log -RedirectStandardError $errlog
+          $failed = $true
+          try {
+            $up = $false
+            for ($i = 0; $i -lt 100 -and -not $up; $i++) {
+              if ($p.HasExited) { throw "serve exited early with code $($p.ExitCode)" }
+              try {
+                $r = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$port/api/sessions"
+                $null = $r.Content | ConvertFrom-Json
+                if ($r.Headers['Content-Type'] -notlike 'application/json*') { throw "content type $($r.Headers['Content-Type'])" }
+                $up = $true
+              } catch {
+                if ($p.HasExited) { throw }
+                Start-Sleep -Milliseconds 200
+              }
+            }
+            if (-not $up) { throw "serve did not answer JSON on port $port" }
+            $failed = $false
+            "smoke ok: $got, JSON at /api/sessions"
+          } finally {
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+            if ($failed) {
+              Write-Host '--- serve stdout ---'
+              Get-Content $log -ErrorAction SilentlyContinue
+              Write-Host '--- serve stderr ---'
+              Get-Content $errlog -ErrorAction SilentlyContinue
+            }
+          }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: merlin-windows-x64
+          path: dist/merlin.exe
+          if-no-files-found: error

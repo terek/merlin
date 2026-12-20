@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -265,6 +266,9 @@ func TestStatus(t *testing.T) {
 }
 
 func TestScriptIsSilentAndExitsZero(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the hook is a /bin/sh script: merlin-dsj.6")
+	}
 	s := "{}"
 	cfg := setup(t, &s)
 	if _, err := Install(cfg); err != nil {

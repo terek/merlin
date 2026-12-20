@@ -3,6 +3,7 @@ package store
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -438,5 +439,65 @@ func TestReadHeaderRejectsTruncatedDigest(t *testing.T) {
 	}
 	if warned != 2 {
 		t.Fatalf("warnings = %d, want 2", warned)
+	}
+}
+
+// A digest replaced again and again while goroutines read it: a reader sees a whole old or a
+// whole new version, and no replacement fails. On Windows, where a file open without
+// FILE_SHARE_DELETE cannot be renamed over, this is what fsx.Rename's retry is for.
+func TestWriteWhileReading(t *testing.T) {
+	s, _ := newStore(t)
+	mk := func(i int) *model.SessionDigest {
+		d := digest("h1", "-proj", "s1")
+		d.Title = "version " + strings.Repeat("x", i%7)
+		d.Turns[0].UserText = strings.Repeat("y", 4096*(1+i%3))
+		return d
+	}
+	if err := s.Write(mk(0)); err != nil {
+		t.Fatal(err)
+	}
+	ref := RefOf(mk(0))
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	errs := make(chan string, 16)
+	for r := 0; r < 4; r++ {
+		wg.Add(1)
+		go func(r int) {
+			defer wg.Done()
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				if r%2 == 1 {
+					if h, found, err := s.ReadHeader(ref); err != nil || !found || h == nil {
+						errs <- fmt.Sprintf("ReadHeader: found=%v err=%v", found, err)
+						return
+					}
+					continue
+				}
+				d, found, err := s.Read(ref)
+				if err != nil || !found {
+					errs <- fmt.Sprintf("Read: found=%v err=%v", found, err)
+					return
+				}
+				if !strings.HasPrefix(d.Title, "version ") {
+					errs <- "Read saw " + d.Title
+					return
+				}
+			}
+		}(r)
+	}
+	for i := 1; i <= 150; i++ {
+		if err := s.Write(mk(i)); err != nil {
+			t.Fatalf("write %d: %v", i, err)
+		}
+	}
+	close(stop)
+	wg.Wait()
+	close(errs)
+	for e := range errs {
+		t.Error(e)
 	}
 }

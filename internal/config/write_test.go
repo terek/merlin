@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -25,7 +26,7 @@ func TestSetKeyKeepsOtherKeys(t *testing.T) {
 	if !strings.Contains(string(b), `"theme": [`) {
 		t.Errorf("unknown key lost:\n%s", b)
 	}
-	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o640 {
+	if fi, _ := os.Stat(path); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o640 {
 		t.Errorf("mode = %v", fi.Mode())
 	}
 	for _, p := range []UpgradePolicy{UpgradeOn, UpgradeOff} {
@@ -52,7 +53,7 @@ func TestSetKeyCreates(t *testing.T) {
 	if err := SetAutoUpgrade(home, UpgradeOn); err != nil {
 		t.Fatal(err)
 	}
-	if fi, err := os.Stat(home); err != nil || fi.Mode().Perm() != 0o700 {
+	if fi, err := os.Stat(home); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o700) {
 		t.Errorf("home: %v %v", fi, err)
 	}
 	b, _ := os.ReadFile(filepath.Join(home, FileName))

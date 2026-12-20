@@ -45,6 +45,7 @@ const (
 
 func (f *fakeRelease) start(t *testing.T) {
 	t.Helper()
+	skipWindows(t, "upgrade has no Windows release target and swaps a shell-script stand-in for the binary: merlin-dsj.9")
 	target, err := releaseTarget()
 	if err != nil {
 		t.Skip(err)
@@ -110,6 +111,7 @@ func (f *fakeRelease) start(t *testing.T) {
 // the way a Homebrew-style install would be, and points executablePath at the link.
 func installed(t *testing.T, current string) string {
 	t.Helper()
+	skipWindows(t, "upgrade installs over a shell-script stand-in reached through a symlink: merlin-dsj.9")
 	dir, err := filepath.EvalSymlinks(t.TempDir()) // macOS: /var is /private/var
 	if err != nil {
 		t.Fatal(err)

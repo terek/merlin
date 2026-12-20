@@ -8,6 +8,7 @@ import (
 func TestDefaults(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
 	t.Setenv("MERLIN_HOME", "")
 	t.Setenv("EXPLORER_HOME", "")
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
@@ -40,6 +41,7 @@ func TestEnvOverride(t *testing.T) {
 func TestEarlierVariableName(t *testing.T) {
 	old, cur := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("MERLIN_HOME", "")
 	t.Setenv("EXPLORER_HOME", old)
 	if got, err := Home(); err != nil || got != old {
@@ -54,6 +56,7 @@ func TestEarlierVariableName(t *testing.T) {
 func TestPiDirs(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
 	t.Setenv("PI_CODING_AGENT_DIR", "")
 	t.Setenv("PI_CODING_AGENT_SESSION_DIR", "")
 	if got, err := PiAgentDir(); err != nil || got != filepath.Join(home, ".pi", "agent") {

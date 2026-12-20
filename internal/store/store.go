@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/terek/merlin/internal/fsx"
 	"github.com/terek/merlin/internal/model"
 )
 
@@ -461,7 +462,7 @@ func writeFileAtomic(path string, b []byte) (err error) {
 	if err = os.Chmod(tmp, 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	return fsx.Rename(tmp, path)
 }
 
 // endsLikeJSONObject reports whether the file's last non-blank byte is '}'. A digest cut

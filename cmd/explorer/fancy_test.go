@@ -131,6 +131,7 @@ func TestFailLineAndTilde(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 	t.Setenv("HOME", "/Users/x")
+	t.Setenv("USERPROFILE", "/Users/x") // what os.UserHomeDir reads on Windows
 	if got := tilde("/Users/x/.merlin/merlin.log"); got != "~/.merlin/merlin.log" {
 		t.Errorf("got %q", got)
 	}
