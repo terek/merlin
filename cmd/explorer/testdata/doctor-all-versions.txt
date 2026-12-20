@@ -19,8 +19,8 @@ Coverage  (what each harness package claims, against the sessions indexed; seen 
     ! turns.queued: parsed but not seen, seen in 0 of 36 (may be right for a small corpus)
     ! limits.refusals: parsed but not seen, seen in 0 of 36 (may be right for a small corpus)
     ! links.beads: parsed but not seen, seen in 0 of 36 (may be right for a small corpus)
-  Codex: 0 sessions; 24 parsed, 0 dropped, 2 absent, 5 unknown
-    unknown: session.recaps, turns.abandoned, cost.truncated, links.prs, live.registry
+  Codex: 0 sessions; 25 parsed, 0 dropped, 2 absent, 4 unknown
+    unknown: session.recaps, cost.truncated, links.prs, live.registry
   Pi: 0 sessions; 17 parsed, 1 dropped, 4 absent, 9 unknown
     unknown: turns.queued, cost.truncated, cost.fast, limits.usage, limits.refusals, agents.inbox, links.prs, live.registry, live.hooks
 

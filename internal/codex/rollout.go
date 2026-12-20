@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -174,6 +175,15 @@ type turnRec struct {
 	LinesRemoved int64
 	Review       bool // entered review mode
 	Compactions  int  // compacted records in it
+	// Rollout is the rollout id of the file the turn's task_started is in, and Ordinal that
+	// record's ordinal (HasOrdinal false when it has none): where the turn sits among the
+	// branches of a thread that was rolled back.
+	Rollout    string
+	Ordinal    int64
+	HasOrdinal bool
+	// RolledBack: a thread_rolled_back record dropped the turn (Codex before it wrote a new
+	// file for a rollback).
+	RolledBack bool
 }
 
 // callRec is a collaboration tool call: spawn_agent, followup_task, send_message,
@@ -240,9 +250,19 @@ type thread struct {
 // limit bounds how much of a file is read: for a fork's inherited history, the part of
 // the parent's file before the fork point.
 type limit struct {
-	bytes      int64 // 0 = no limit
-	firstBytes int64 // byte-bounded unnumbered prefix of first segment, when split
-	ordinal    int64 // records with this ordinal or later are not read; 0 = no limit
+	bytes   int64 // 0 = no limit
+	ordinal int64 // records with this ordinal or later are not read; 0 = no limit
+}
+
+// rolloutID is the rollout id of a file: what follows the last "_" in its name
+// (rollout-<ts>-<thread id>_<rollout id>.jsonl), else the thread's id. The first file of a
+// thread has no suffix; its rollout id is the thread id.
+func rolloutID(path, threadID string) string {
+	name := strings.TrimSuffix(filepath.Base(path), ".jsonl")
+	if i := strings.LastIndex(name, "_"); i >= 0 && i+1 < len(name) {
+		return name[i+1:]
+	}
+	return threadID
 }
 
 // readMeta reads the session_meta of a rollout: its first line.
@@ -305,7 +325,7 @@ func readRollouts(paths []string, lim limit) (*thread, error) {
 	t := &thread{Path: paths[0], Unknown: map[string]int64{}}
 	p := newParser(t)
 	seen := map[[32]byte]bool{}
-	for segmentIndex, path := range paths {
+	for _, path := range paths {
 		f, err := os.Open(path)
 		if err != nil {
 			return nil, err
@@ -314,14 +334,15 @@ func readRollouts(paths []string, lim limit) (*thread, error) {
 		if lim.bytes > 0 {
 			src = io.LimitReader(f, lim.bytes)
 		}
+		if p.rollout = rolloutID(path, ""); p.rollout == "" {
+			m, _ := readMeta(path)
+			p.rollout = m.ID
+		}
 		r := bufio.NewReaderSize(src, 256<<10)
 		current := map[[32]byte]bool{}
-		var consumed int64
-		knownOffset := true
 		for {
 			line, err := readLine(r)
 			if errors.Is(err, errLongLine) {
-				knownOffset = false
 				t.BadLines++
 				continue
 			}
@@ -332,7 +353,6 @@ func readRollouts(paths []string, lim limit) (*thread, error) {
 				f.Close()
 				return nil, fmt.Errorf("codex: reading %s: %w", path, err)
 			}
-			consumed += int64(len(line)) + 1 // readLine removes the newline
 			if len(bytes.TrimSpace(line)) == 0 {
 				continue
 			}
@@ -349,17 +369,9 @@ func readRollouts(paths []string, lim limit) (*thread, error) {
 				}
 				continue
 			}
-			if lim.ordinal > 0 {
-				if env.Ordinal != nil && *env.Ordinal >= lim.ordinal {
-					t.Truncated = true
-					break
-				}
-				// Only the byte-bounded prefix of the first file can place an
-				// unnumbered record before the fork; metadata identifies the thread.
-				if len(paths) > 1 && env.Ordinal == nil && env.Type != "session_meta" &&
-					!(segmentIndex == 0 && knownOffset && lim.firstBytes > 0 && consumed <= lim.firstBytes) {
-					continue
-				}
+			if lim.ordinal > 0 && env.Ordinal != nil && *env.Ordinal >= lim.ordinal {
+				t.Truncated = true
+				break
 			}
 			if duplicate {
 				p.replayState(env)
@@ -445,6 +457,12 @@ func (p *parser) replayState(env envelope) {
 			}
 			if i, ok := p.byID[id]; ok {
 				p.cur = i
+				// The turn is in this file too, so it is on this file's branch.
+				tr := &p.t.Turns[i]
+				tr.Rollout, tr.Ordinal, tr.HasOrdinal = p.rollout, 0, env.Ordinal != nil
+				if env.Ordinal != nil {
+					tr.Ordinal = *env.Ordinal
+				}
 			}
 		case "thread_settings_applied":
 			p.event(env.Payload, time.Time{})
@@ -460,7 +478,9 @@ type parser struct {
 	model    string         // latest model from settings or turn context
 	effort   string
 	tier     string
-	skipTo   int64 // records with a smaller ordinal are a copy of the parent's history
+	skipTo   int64  // records with a smaller ordinal are a copy of the parent's history
+	rollout  string // rollout id of the file being read
+	ordinal  *int64 // ordinal of the record being applied
 	haveMeta bool
 	cwds     map[string]bool
 	// counts are the token_count events that carry usage: Codex before token_usage_record
@@ -549,6 +569,7 @@ func (p *parser) apply(env envelope) {
 	if env.Ordinal != nil && *env.Ordinal < p.skipTo {
 		return
 	}
+	p.ordinal = env.Ordinal
 	if !at.IsZero() {
 		if t.FirstAt.IsZero() || at.Before(t.FirstAt) {
 			t.FirstAt = at
@@ -646,8 +667,21 @@ func (p *parser) event(raw json.RawMessage, at time.Time) {
 		}
 		p.byID[id] = len(t.Turns)
 		p.cur = len(t.Turns)
-		t.Turns = append(t.Turns, turnRec{ID: id, ParentTurnID: parent, Trigger: e.Attr.Trigger, StartedAt: at, EndedAt: at, Review: p.review})
+		tr := turnRec{ID: id, ParentTurnID: parent, Trigger: e.Attr.Trigger, StartedAt: at, EndedAt: at, Review: p.review, Rollout: p.rollout}
+		if p.ordinal != nil {
+			tr.Ordinal, tr.HasOrdinal = *p.ordinal, true
+		}
+		t.Turns = append(t.Turns, tr)
 		p.review = false
+	case "thread_rolled_back":
+		var e struct {
+			NumTurns int `json:"num_turns"`
+		}
+		if json.Unmarshal(raw, &e) != nil {
+			t.BadLines++
+			return
+		}
+		p.rollBack(e.NumTurns)
 	case "task_complete", "turn_aborted":
 		var e struct {
 			TurnID     string `json:"turn_id"`
@@ -793,6 +827,27 @@ func (p *parser) event(raw json.RawMessage, at time.Time) {
 		}
 	default:
 		t.Unknown["event_msg/"+head.Type]++
+	}
+}
+
+// rollBack drops the last n turns that have a user message, and everything after the first
+// of them, counting only turns not dropped already (the old way Codex rolled a thread back
+// inside one file).
+func (p *parser) rollBack(n int) {
+	turns := p.t.Turns
+	from := -1
+	for i := len(turns) - 1; i >= 0 && n > 0; i-- {
+		if turns[i].RolledBack || len(turns[i].Users) == 0 {
+			continue
+		}
+		from = i
+		n--
+	}
+	if from < 0 {
+		return
+	}
+	for j := from; j < len(turns); j++ {
+		turns[j].RolledBack = true
 	}
 }
 

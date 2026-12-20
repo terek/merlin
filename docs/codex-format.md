@@ -10,10 +10,12 @@ have a different shape and are indexed as far as it overlaps (see [Older rollout
 
 - `sessions/YYYY/MM/DD/rollout-*.jsonl`: one or more files per **thread** (a
   conversation of one agent). The user's conversation and every subagent, review and approval
-  reviewer is a thread of its own. Segments sharing `session_meta.id` are read in path order;
-  identical lines copied from earlier segments and repeated usage response IDs are counted once.
-  Every segment participates in the session fingerprint. Files with conflicting session IDs
-  for the same thread are ignored with a warning, keeping the first tree.
+  reviewer is a thread of its own. Files sharing `session_meta.id` are read in path order as one
+  thread; identical lines copied from earlier files and repeated usage response IDs are counted
+  once. Every such file, and every file a `history_base` names, is in the session fingerprint.
+  Files with conflicting session IDs for the same thread are ignored with a warning, keeping
+  the first tree. The first file of a thread is `rollout-<ts>-<thread id>.jsonl`; a thread
+  rolled back or forked from a rolled-back thread has more, see [Copies and forks](#copies-and-forks).
 - `session_index.jsonl`: one line per rename, `{"id", "thread_name", "updated_at"}`; the last
   line for an id wins. It is the session title, so it is part of every session's fingerprint.
 - `state_5.sqlite`, `thread_history_1.sqlite`, `logs_*.sqlite`: Codex's own indexes. Not read.
@@ -21,7 +23,7 @@ have a different shape and are indexed as far as it overlaps (see [Older rollout
 ## Records
 
 Every line is `{"timestamp", "type", "ordinal", "payload"}`. `ordinal` numbers the records of a
-thread; a fork continues its parent's numbering.
+file; a file written at a cut resumes at the cut, so two files of one thread reuse ordinals.
 
 | type | payload | used for |
 |---|---|---|
@@ -46,8 +48,7 @@ So are an `item_completed` item of another type (`item_completed/<type>`; `(none
 has no item), a `UserMessage` content part (`item_completed/UserMessage/<type>`), a `FileChange`
 that is not `add`, `delete` or `update` (`item_completed/FileChange/<kind>`), a subagent source of a
 kind the parser does not know (`session_meta/source/other`), and a fork whose parent or history base
-is not on disk (`fork/parent_missing`, `fork/history_base_missing`), as is a byte-only
-fork cutoff into a split parent (`fork/ambiguous_byte_offset`). `McpToolCall`,
+is not on disk (`fork/parent_missing`, `fork/history_base_missing`, once per missing id). `McpToolCall`,
 `SubAgentActivity`, `CollabAgentToolCall`, `ContextCompaction`, `Reasoning`, `FunctionCallOutput`
 and `ExitedReviewMode` items are known and ignored (other records carry them). On one machine's 0.164
 rollouts the remaining unknown item types are `Extension` and `ImageView`.
@@ -116,19 +117,34 @@ API calls are in the review thread only.
   second `session_meta`, turns, messages; no `token_usage_record`) up to
   `subagent_history_start_ordinal`. Records with a smaller ordinal are skipped; the agent has
   `inheritsContext`.
-- **A fork from the UI** starts a new session whose `session_meta` has `forked_from_id` and
-  `history_base {thread_id, end_byte_offset, end_ordinal_exclusive}`: nothing is copied, the file
-  points into the parent's. The digest reads the parent's history up to that point as inherited
-  turns and messages (they share ids with the parent, so the catalog bills them once) and sets
-  `lineage.forkedFrom` to the parent session and its last copied turn. All parent segments are part
-  of the fork's fingerprint. For a split parent, an ordinal cutoff bounds all segments; unnumbered
-  records are included only within the first segment's byte-bounded prefix. With only a byte
-  cutoff, the first segment is read as before because the referenced segment cannot be identified;
-  the digest reports `fork/ambiguous_byte_offset`.
+- **A fork from the UI** starts a new thread (`session_meta.forked_from_id` names the source)
+  whose `history_base {thread_id, end_ordinal_exclusive, end_byte_offset}` points into the
+  source's file: nothing is copied. `thread_id` is a **rollout id**, not a thread id (next
+  item): it names exactly one file, and the ordinal and byte offset are positions in that file;
+  records with an ordinal below `end_ordinal_exclusive` are kept. That file may have a
+  `history_base` of its own, and so on. The digest reads each file up to its cut (both limits),
+  oldest first, as inherited turns and messages (they share ids with the source, so the catalog
+  bills them once) and sets `lineage.forkedFrom` to the source session and the last inherited
+  turn. Recorded with Codex 0.177.4 (December 2026).
+- **A thread rolled back** (`thread/revert`) writes `rollout-<ts>-<thread id>_<rollout id>.jsonl`:
+  the same `session_meta.id` and `session_id`, a new rollout id (what follows the last `_`; the
+  first file's rollout id is the thread id), a `history_base` into the file it was cut from, and
+  no copied records; its ordinals resume at the cut. The newest file (last in path order) is
+  the current branch: its records, then each `history_base` file up to its cut, then that
+  file's, until a file without one. Turns in earlier files beyond a cut, and in files off the
+  chain, are marked `abandoned` (cost, messages and tool calls still count). Rolling back the
+  first turn gives a second file with no `history_base` and ordinals from 0: nothing earlier
+  is kept. A fork of a rolled-back thread can have a second file as its base, and a fork that is
+  itself rolled back into what it inherited has a second file whose base is a file of its
+  source. If a file on the chain is missing, the branch is unknown and nothing is marked.
+  Recorded with Codex 0.177.4 (December 2026).
+- **Older rollbacks** happen inside one file: `event_msg/thread_rolled_back {num_turns: N}`
+  drops the last N turns that have a user message, and everything after the first of them,
+  counting turns not dropped already; the dropped turns are `abandoned`. From Codex's source;
+  seen in 1 public corpus session.
 - **A fork started by the model** (`fork_thread`) has `forked_from_id` only; the catalog links it
   by the marker alone.
-- **Resume** may append to a file or create another segment for the same thread; there is no
-  marker beyond a time gap and a new
+- **Resume** appends to the file; there is no marker beyond a time gap and a new
   `thread_settings_applied`. In 0.137 each resume also writes another `session_meta` with the same
   `id` and `thread_source: user` (58 of the 62 `session_meta` records of the corpus's four threads
   are such repeats, which this reading takes as resumes; the threads have 16, 4, 39 and 3 records).

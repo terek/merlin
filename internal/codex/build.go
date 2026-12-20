@@ -16,7 +16,7 @@ import (
 
 // ParserVersion identifies the output of this package. Bump it whenever a change would
 // change a digest built from the same files.
-const ParserVersion = 16
+const ParserVersion = 17
 
 // Pricer prices one API call; *pricing.Table satisfies it. ok is false for a model with no
 // price.
@@ -58,6 +58,7 @@ func buildSession(src source, pricer Pricer) (*model.SessionDigest, error) {
 	b := newBuilder(d, threads, pricer)
 	b.forkSession = src.ForkSession
 	b.missing = src.Missing
+	b.current = src.Current
 	if err := b.inherit(src); err != nil {
 		return nil, err
 	}
@@ -88,7 +89,9 @@ type builder struct {
 	// forkSession is the session the root forked from (discovery maps the thread it names).
 	forkSession string
 	// missing is what the tree's forks point at and discovery did not find (source.Missing).
-	missing  map[string]int64
+	missing map[string]int64
+	// current is the root thread's current branch (source.Current); nil when unknown.
+	current  []branchPos
 	unpriced map[string]bool
 	diag     model.Diagnostics
 
@@ -130,21 +133,16 @@ func (b *builder) inherit(src source) error {
 	}
 	var chain []*thread
 	hb := b.root.Meta.HistoryBase
-	for n := 0; hb != nil && n < 8; n++ {
-		paths := src.Bases[hb.ThreadID]
-		if len(paths) == 0 {
+	read := map[string]bool{}
+	for hb != nil && !read[hb.ThreadID] {
+		read[hb.ThreadID] = true
+		// history_base names one file by its rollout id; the byte offset and the ordinal are
+		// positions in that file.
+		path := src.Bases[hb.ThreadID]
+		if path == "" {
 			break
 		}
-		lim := limit{bytes: hb.EndByteOffset, ordinal: hb.EndOrdinalExclusive}
-		if len(paths) > 1 && lim.ordinal > 0 {
-			// The byte offset is relative to one file, so it cannot bound a set
-			// of segments. Ordinals identify the prefix across all of them.
-			lim.firstBytes = lim.bytes
-			lim.bytes = 0
-		} else {
-			paths = paths[:1]
-		}
-		t, err := readRollouts(paths, lim)
+		t, err := readRollouts([]string{path}, limit{bytes: hb.EndByteOffset, ordinal: hb.EndOrdinalExclusive})
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
 				break
@@ -208,6 +206,7 @@ func (b *builder) mainTurns() {
 		for i := range t.Turns {
 			tr := &t.Turns[i]
 			mt := mainTurn(tr, off+i)
+			mt.Abandoned = tr.RolledBack || (b.current != nil && !onBranch(b.current, tr))
 			if t.Meta.Git != nil {
 				mt.GitBranch = t.Meta.Git.Branch
 			}
@@ -948,8 +947,13 @@ func (b *builder) describe() {
 		if r.Meta.Originator == "codex_exec" || r.Source.Name == "exec" {
 			d.Kind = model.KindSDK
 		}
-		if n := len(r.Turns); n > 0 {
-			last := r.Turns[n-1]
+		// How the session ends is how its current branch ends: the last own turn that was
+		// not left behind.
+		for i := len(r.Turns) - 1; i >= 0; i-- {
+			if d.Turns[b.mainTurn0+i].Abandoned {
+				continue
+			}
+			last := r.Turns[i]
 			switch {
 			case !last.Ended:
 				d.EndState = model.EndMidTurn
@@ -960,6 +964,7 @@ func (b *builder) describe() {
 			case last.ErrorInfo == "usage_limit_exceeded":
 				d.EndState = model.EndRefused
 			}
+			break
 		}
 	} else if len(cwds) > 0 {
 		d.Project, d.Cwd = cwds[0], cwds[0]
@@ -978,7 +983,7 @@ func (b *builder) describe() {
 		}
 	}
 	for _, t := range d.Turns {
-		if t.Origin == model.OriginHuman || t.Origin == model.OriginCommand {
+		if (t.Origin == model.OriginHuman || t.Origin == model.OriginCommand) && !t.Abandoned {
 			s.HumanTurns++
 		}
 		tools(t.ToolCalls, t.ToolsByName)
@@ -1051,11 +1056,15 @@ func readTitle(path, id string) string {
 
 // ---- helpers ----------------------------------------------------------------------------
 
+// firstPrompt is the first prompt of a turn that was not left behind; when every prompt was,
+// the first one.
 func firstPrompt(turns []model.Turn) string {
-	for _, origin := range []model.TurnOrigin{model.OriginHuman, model.OriginSDK} {
-		for _, t := range turns {
-			if t.Origin == origin && strings.TrimSpace(t.UserText) != "" {
-				return t.UserText
+	for _, skipAbandoned := range []bool{true, false} {
+		for _, origin := range []model.TurnOrigin{model.OriginHuman, model.OriginSDK} {
+			for _, t := range turns {
+				if t.Origin == origin && !(skipAbandoned && t.Abandoned) && strings.TrimSpace(t.UserText) != "" {
+					return t.UserText
+				}
 			}
 		}
 	}

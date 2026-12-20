@@ -5,7 +5,7 @@ What changed in each release of Merlin Explorer for the people using it, newest 
 ## Unreleased
 
 - Merlin runs on Windows (x64 and ARM), as a first preview: Claude Code and Codex sessions, PowerShell commands, hooks and `merlin upgrade`. It does not upgrade itself there yet, and the files are not code-signed, so Windows may warn the first time.
-- Count Codex usage across all rollout segments of the same thread.
+- A Codex conversation rolled back to an earlier turn now counts in full, the turns rolled back are marked as rewound, and a fork of it shows the right history.
 
 ## 0.11.0 — 2026-12-13
 

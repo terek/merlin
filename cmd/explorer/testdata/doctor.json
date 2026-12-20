@@ -263,8 +263,8 @@
       "sessions": 0,
       "states": {
         "absent": 2,
-        "parsed": 24,
-        "unknown": 5
+        "parsed": 25,
+        "unknown": 4
       },
       "rows": [
         {
@@ -317,8 +317,8 @@
         },
         {
           "capability": "turns.abandoned",
-          "state": "unknown",
-          "note": "rewinds inside a rollout are not examined; turn_aborted is read as interrupted",
+          "state": "parsed",
+          "note": "turns off the current rollout branch (history_base), and those thread_rolled_back dropped; turn_aborted is read as interrupted",
           "seen": 0
         },
         {

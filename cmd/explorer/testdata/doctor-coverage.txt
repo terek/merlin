@@ -50,8 +50,8 @@ Coverage  (what each harness package claims, against the sessions indexed; seen 
     links.beads          parsed  0 of 36       ! parsed but not seen  bd calls in Bash tool uses
     live.registry        parsed  not measured                         sessions/<pid>.json files (registry.go)
     live.hooks           parsed  not measured                         ParseHook
-  Codex: 0 sessions; 24 parsed, 0 dropped, 2 absent, 5 unknown
-    unknown: session.recaps, turns.abandoned, cost.truncated, links.prs, live.registry
+  Codex: 0 sessions; 25 parsed, 0 dropped, 2 absent, 4 unknown
+    unknown: session.recaps, cost.truncated, links.prs, live.registry
 
     CAPABILITY           STATE    SEEN          FLAG  NOTE
     session.project      parsed   0 of 0              session_meta cwd
@@ -62,7 +62,7 @@ Coverage  (what each harness package claims, against the sessions indexed; seen 
     turns.finalText      parsed   0 of 0              task_complete last_agent_message, final_answer messages; event_msg agent_message final_answer in 0.116 and 0.137
     turns.inbox          parsed   0 of 0              messages between threads (send_message, followup_task)
     turns.queued         parsed   0 of 0              messages that arrive while a turn runs
-    turns.abandoned      unknown  0 of 0              rewinds inside a rollout are not examined; turn_aborted is read as interrupted
+    turns.abandoned      parsed   0 of 0              turns off the current rollout branch (history_base), and those thread_rolled_back dropped; turn_aborted is read as interrupted
     tools.calls          parsed   0 of 0              function_call and custom_tool_call
     files.touched        parsed   0 of 0              FileChange items; patch_apply_end before 0.164
     files.linesChanged   parsed   0 of 0              FileChange diffs; patch_apply_end before 0.164

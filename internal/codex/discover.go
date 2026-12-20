@@ -15,6 +15,24 @@ import (
 // HarnessName is the harness name: the session key prefix and the storage directory.
 const HarnessName = "codex"
 
+// branchPos is a stretch of one rollout file on a branch: the records with an ordinal below
+// End. End <= 0 is the whole file.
+type branchPos struct {
+	Rollout string
+	End     int64
+}
+
+// onBranch reports whether a turn lies on the branch. A turn with no ordinal in a file on the
+// branch is on it.
+func onBranch(branch []branchPos, tr *turnRec) bool {
+	for _, p := range branch {
+		if p.Rollout == tr.Rollout {
+			return !tr.HasOrdinal || p.End <= 0 || tr.Ordinal < p.End
+		}
+	}
+	return false
+}
+
 // fileRef is one rollout of a session tree.
 type fileRef struct {
 	Path   string
@@ -27,18 +45,24 @@ type source struct {
 	ID         string // session id: the root thread's id
 	ProjectKey string
 	Files      []fileRef // the tree's rollouts, sorted by path
-	// Bases are the rollouts a fork inherits history from (history_base), by thread id.
-	Bases map[string][]string
+	// Bases are the rollout files history_base points at, by rollout id, for every file of
+	// the tree and what those point at in turn.
+	Bases map[string]string
+	// Current is the root thread's current branch: its last file whole, then the part of
+	// each file its history_base keeps, until a file without one. nil when a base on the
+	// chain is missing: the branch is unknown, and no turn is marked as left behind.
+	Current []branchPos
 	// ForkSession is the session the root thread forked from (forked_from_id names a thread).
 	ForkSession string
-	// Missing counts what a fork points at that is not in CODEX_HOME: "fork/parent_missing"
-	// (forked_from_id names a thread with no rollout) and "fork/history_base_missing"
-	// (a history_base thread, or one further down its chain, with no rollout). The digest
-	// reports them in its diagnostics.
+	// Missing counts what a fork points at that is not in CODEX_HOME, once per id:
+	// "fork/parent_missing" (forked_from_id names a thread with no rollout) and
+	// "fork/history_base_missing" (a history_base rollout, or one further down its chain,
+	// with no file). The digest reports them in its diagnostics.
 	Missing map[string]int64
 	// Index is session_index.jsonl when it exists: titles live there.
 	Index       string
 	Fingerprint []model.SourceFile
+	missed      map[string]bool // ids counted in Missing
 }
 
 // metaCache keeps the session_meta of every rollout seen: it is the first line of a file
@@ -82,6 +106,7 @@ func (c *metaCache) get(path string, size int64) (sessionMeta, threadSource, err
 // scanned is one rollout found by the walk.
 type scanned struct {
 	path string
+	rid  string // rollout id
 	info fs.FileInfo
 	meta sessionMeta
 	src  threadSource
@@ -115,7 +140,7 @@ func (c *metaCache) scan(home string) ([]source, []string, error) {
 			}
 			return nil
 		}
-		files = append(files, scanned{path: path, info: info, meta: m, src: src})
+		files = append(files, scanned{path: path, rid: rolloutID(path, m.ID), info: info, meta: m, src: src})
 		return nil
 	})
 	if err != nil {
@@ -126,10 +151,10 @@ func (c *metaCache) scan(home string) ([]source, []string, error) {
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].path < files[j].path })
 
-	// A thread's segments must agree on their session tree. Retain the first
+	// A thread's files must agree on their session tree. Retain the first
 	// path when metadata conflicts, as discovery did for duplicate threads.
 	byThread := map[string]*scanned{}
-	segments := map[string][]*scanned{}
+	byRollout := map[string]*scanned{} // history_base names a file by its rollout id
 	byPath := map[string]*scanned{}
 	for i := range files {
 		f := &files[i]
@@ -142,7 +167,9 @@ func (c *metaCache) scan(home string) ([]source, []string, error) {
 			byThread[f.meta.ID] = f
 		}
 		byPath[f.path] = f
-		segments[f.meta.ID] = append(segments[f.meta.ID], f)
+		if byRollout[f.rid] == nil {
+			byRollout[f.rid] = f
+		}
 	}
 
 	index := filepath.Join(home, "session_index.jsonl")
@@ -169,47 +196,47 @@ func (c *metaCache) scan(home string) ([]source, []string, error) {
 		s := trees[id]
 		rootCwd := ""
 		var fp []model.SourceFile
-		for _, f := range s.Files {
-			sc := byThread[f.Thread]
-			fp = append(fp, sourceFile(f.Path, byPath[f.Path].info))
-			if f.Thread == id {
-				rootCwd = sc.meta.Cwd
-				if from := sc.meta.ForkedFromID; from != "" {
-					s.ForkSession = from
-					if p := byThread[from]; p != nil {
-						s.ForkSession = sessionOf(p.meta)
-					} else {
-						s.miss("fork/parent_missing")
-					}
+		var rootFiles []*scanned
+		if root := byThread[id]; root != nil && sessionOf(root.meta) == id {
+			rootCwd = root.meta.Cwd
+			if from := root.meta.ForkedFromID; from != "" {
+				s.ForkSession = from
+				if p := byThread[from]; p != nil {
+					s.ForkSession = sessionOf(p.meta)
+				} else {
+					s.miss("fork/parent_missing", from)
 				}
 			}
-			// A fork reads the part of the files it forked from that comes before the fork
-			// point, and the files that one forked from, and so on.
-			for hb, n := sc.meta.HistoryBase, 0; hb != nil && n < 8; n++ {
-				base := byThread[hb.ThreadID]
+		}
+		for _, f := range s.Files {
+			sc := byPath[f.Path]
+			fp = append(fp, sourceFile(f.Path, sc.info))
+			if f.Thread == id {
+				rootFiles = append(rootFiles, sc)
+			}
+			// A file that was rolled back into, or forked, reads the part of the file its
+			// history_base names that comes before the cut, and that file's base, and so on.
+			for hb := sc.meta.HistoryBase; hb != nil; {
+				base := byRollout[hb.ThreadID]
 				if base == nil {
-					s.miss("fork/history_base_missing")
+					s.miss("fork/history_base_missing", hb.ThreadID)
 					break
 				}
-				if len(s.Bases[hb.ThreadID]) != 0 {
+				if _, done := s.Bases[hb.ThreadID]; done {
 					break
 				}
 				if s.Bases == nil {
-					s.Bases = map[string][]string{}
+					s.Bases = map[string]string{}
 				}
-				if len(segments[hb.ThreadID]) > 1 && hb.EndByteOffset > 0 && hb.EndOrdinalExclusive <= 0 {
-					s.miss("fork/ambiguous_byte_offset")
-				}
-				for _, segment := range segments[hb.ThreadID] {
-					s.Bases[hb.ThreadID] = append(s.Bases[hb.ThreadID], segment.path)
-					fp = append(fp, sourceFile(segment.path, segment.info))
-				}
+				s.Bases[hb.ThreadID] = base.path
+				fp = append(fp, sourceFile(base.path, base.info))
 				hb = base.meta.HistoryBase
 			}
 		}
 		if rootCwd == "" && len(s.Files) > 0 {
 			rootCwd = byThread[s.Files[0].Thread].meta.Cwd
 		}
+		s.Current = currentBranch(rootFiles, byRollout)
 		s.ProjectKey = projectKey(rootCwd)
 		if indexErr == nil {
 			s.Index = index
@@ -228,11 +255,41 @@ func (c *metaCache) scan(home string) ([]source, []string, error) {
 	return out, warnings, nil
 }
 
-func (s *source) miss(key string) {
+// miss counts a missing id once.
+func (s *source) miss(key, id string) {
+	if s.missed == nil {
+		s.missed = map[string]bool{}
+	}
+	if s.missed[key+"\x00"+id] {
+		return
+	}
+	s.missed[key+"\x00"+id] = true
 	if s.Missing == nil {
 		s.Missing = map[string]int64{}
 	}
 	s.Missing[key]++
+}
+
+// currentBranch is the root thread's current branch: its last file whole, then each
+// history_base's file up to its cut, until a file without a base. The newest file of a thread
+// is the current branch. nil when the chain breaks (a base file is missing, or it loops).
+func currentBranch(rootFiles []*scanned, byRollout map[string]*scanned) []branchPos {
+	if len(rootFiles) == 0 {
+		return nil
+	}
+	last := rootFiles[len(rootFiles)-1]
+	branch := []branchPos{{Rollout: last.rid}}
+	seen := map[string]bool{last.rid: true}
+	for hb := last.meta.HistoryBase; hb != nil; {
+		base := byRollout[hb.ThreadID]
+		if base == nil || seen[hb.ThreadID] {
+			return nil
+		}
+		seen[hb.ThreadID] = true
+		branch = append(branch, branchPos{Rollout: hb.ThreadID, End: hb.EndOrdinalExclusive})
+		hb = base.meta.HistoryBase
+	}
+	return branch
 }
 
 // sessionOf is the session a thread belongs to: the root thread of its tree.

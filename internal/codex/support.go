@@ -17,7 +17,7 @@ func Support() harness.Support {
 		"turns.finalText": harness.P("task_complete last_agent_message, final_answer messages; event_msg agent_message final_answer in 0.116 and 0.137"),
 		"turns.inbox":     harness.P("messages between threads (send_message, followup_task)"),
 		"turns.queued":    harness.P("messages that arrive while a turn runs"),
-		"turns.abandoned": harness.U("rewinds inside a rollout are not examined; turn_aborted is read as interrupted"),
+		"turns.abandoned": harness.P("turns off the current rollout branch (history_base), and those thread_rolled_back dropped; turn_aborted is read as interrupted"),
 
 		"tools.calls":        harness.P("function_call and custom_tool_call"),
 		"files.touched":      harness.P("FileChange items; patch_apply_end before 0.164"),
