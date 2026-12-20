@@ -175,8 +175,10 @@
       Remove-Item -Force -ErrorAction SilentlyContinue
 
     # Stage next to the destination (same volume, so the final move is a rename), under a name
-    # ending in .exe, and prove the binary runs here before it replaces anything.
-    $staged = Join-Path $dir (".$binName.install.$PID.exe")
+    # ending in .exe, and prove the binary runs here before it replaces anything. The name must not
+    # contain install, setup, update or patch: Windows takes such a program for an installer and
+    # asks for an administrator.
+    $staged = Join-Path $dir (".$binName.new.$PID.exe")
     try {
       Copy-Item -LiteralPath $file -Destination $staged -Force
     } catch {

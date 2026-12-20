@@ -163,6 +163,13 @@ try {
   Check ($r.Code -ne 0 -and $r.Out -match 'no checksum for') 'refused with a plain message'
   Check ((Sha (Join-Path $dir 'merlin.exe')) -eq $before) 'old binary kept'
 
+  # Runners have administrator rights, so they do not show this: an ordinary user cannot start a
+  # program that Windows takes for an installer, and it goes by the file name.
+  Write-Host 'the staged name does not look like an installer to Windows'
+  $m = [regex]::Match([System.IO.File]::ReadAllText($installPs1), '\$staged = Join-Path \$dir \("([^"]+)"\)')
+  Check ($m.Success) 'found the staged name in install.ps1'
+  Check ($m.Groups[1].Value -notmatch 'install|setup|update|patch') 'no word that asks for an administrator'
+
   Write-Host 'a binary that does not run'
   $r = Run-Install $notRun $dir
   Check ($r.Code -ne 0 -and $r.Out -match 'does not run') 'refused'
