@@ -327,6 +327,7 @@ func TestPrevPattern(t *testing.T) {
 		".merlin.prev": true, ".merlin.prev.1": true, ".merlin.prev.42": true,
 		".merlin.prev.": false, ".merlin.prev-1": false, ".merlin.prev.1.exe": false, ".merlin.prevx": false,
 		"merlin.prev": false, ".merlin.next-0.6.3": false, "merlin.exe": false, ".merlin.prev.a": false,
+		"merlin.exe.old-6832": true, "merlin.exe.old-": false, "merlin.exe.old-1.txt": false, "merlin.exe.old": false,
 	} {
 		if got := prevPattern.MatchString(name); got != want {
 			t.Errorf("prevPattern(%q) = %v, want %v", name, got, want)

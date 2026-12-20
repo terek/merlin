@@ -19,9 +19,10 @@ import (
 // replaced, and a refusal is final rather than a reason to wait.
 
 // prevPattern matches the names the previous binary can have on Windows: .merlin.prev, and
-// .merlin.prev.<n> when an older one is still running and cannot be removed. Nothing else is
-// ever touched.
-var prevPattern = regexp.MustCompile(`^\.merlin\.prev(\.[0-9]+)?$`)
+// .merlin.prev.<n> when an older one is still running and cannot be removed; and
+// merlin.exe.old-<pid>, which install.ps1 leaves when it replaces a running merlin. Nothing
+// else is ever touched.
+var prevPattern = regexp.MustCompile(`^(\.merlin\.prev(\.[0-9]+)?|merlin\.exe\.old-[0-9]+)$`)
 
 // Retry knobs for the renames: a virus scanner or an indexer can hold a freshly written file
 // for a moment. Tests set the delay to zero.
@@ -47,7 +48,7 @@ func renameRetry(old, new string) error {
 	return err
 }
 
-// sweepPrev removes the previous binaries of earlier upgrades from dir: those no process
+// sweepPrev removes the previous binaries of earlier upgrades and installs from dir: those no process
 // runs any more. One that is still running cannot be deleted; it stays for the next time.
 func sweepPrev(dir string) {
 	ents, err := os.ReadDir(dir)
