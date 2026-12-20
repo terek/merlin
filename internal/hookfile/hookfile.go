@@ -4,8 +4,9 @@
 //	{"hooks": {"<Event>": [{"matcher": "…", "hooks": [{"type": "command", "command": "…", "timeout": 2}]}]}}
 //
 // Edits are spliced into the text, so every other byte of the file stays as it was. Each
-// entry runs a wrapper script that execs the merlin binary if it still exists. The
-// harness packages say where the file and the script are.
+// entry runs a wrapper script that execs the merlin binary if it still exists, except on
+// Windows, where there may be no sh: there the entry runs the merlin binary itself (see
+// Form). The harness packages say where the file and the script are.
 package hookfile
 
 import (
@@ -16,21 +17,71 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/terek/merlin/internal/fsx"
 )
 
+// Form is the shape of the entries Merlin writes.
+type Form int
+
+const (
+	// FormDefault is the platform's form: FormScript, except on Windows, where it is the
+	// File's Native form.
+	FormDefault Form = iota
+	// FormScript runs the /bin/sh wrapper: {"command": "<script>"}.
+	FormScript
+	// FormExec runs the merlin binary with no shell (Claude Code's exec form):
+	// {"command": "<merlin.exe>", "args": ["hook"]}.
+	FormExec
+	// FormCommandLine runs a command line, the binary (bare, or & 'path' when it needs
+	// quoting) and its arguments, in both "command" and "commandWindows" (Codex, which runs
+	// it in PowerShell on Windows): {"command": "<line>", "commandWindows": "<line>"}.
+	FormCommandLine
+)
+
+// ExeName is the base name, compared without regard to case, by which a native-form entry
+// is recognised as Merlin's.
+const ExeName = "merlin.exe"
+
 // File describes one harness's hooks file and the entries Merlin keeps in it.
 type File struct {
 	Path    string   // the JSON file edited
-	Script  string   // wrapper script the entries run
-	Suffix  string   // a command ending in it is Merlin's, whatever MERLIN_HOME it was installed under
+	Script  string   // wrapper script the entries run (FormScript)
+	Suffix  string   // a script command ending in it is Merlin's, whatever MERLIN_HOME it was installed under
 	Events  []string // events subscribed to, in file order
 	Timeout int      // seconds, written into each entry; it only bounds a wedged shell
-	Args    string   // what the script runs the binary with, e.g. "hook"
-	Binary  string   // merlin binary recorded in the script; default os.Executable
+	Args    string   // what the binary runs with, e.g. "hook"
+	Binary  string   // merlin binary recorded in the script or entry; default os.Executable
+	// Form is the entry shape; FormDefault means FormScript, or Native on Windows.
+	Form Form
+	// Native is the harness's form without a shell script (FormExec or FormCommandLine).
+	// Entries of this form are recognised whatever Form is; zero recognises only scripts.
+	Native Form
+}
+
+// withBinary fills in the running binary when none is named, for recognising entries.
+func (f File) withBinary() File {
+	if f.Binary == "" {
+		f.Binary, _ = os.Executable()
+	}
+	return f
+}
+
+// form is the entry shape this File writes.
+func (f File) form() Form {
+	switch {
+	case f.Form != FormDefault:
+		return f.Form
+	case runtime.GOOS == "windows" && f.Native != FormDefault:
+		return f.Native
+	}
+	return FormScript
 }
 
 // Result describes what Install or Uninstall did.
@@ -61,12 +112,11 @@ type EventStatus struct {
 	Group, Handler int
 }
 
-func (f File) isOwn(command string) bool {
-	return strings.HasSuffix(filepath.ToSlash(strings.TrimSpace(command)), f.Suffix)
-}
-
-// Install writes the script and adds one entry per event to the file, leaving every
-// other byte of it alone. It is idempotent.
+// Install writes the script (FormScript only) and adds one entry per event to the file,
+// leaving every other byte of it alone. It is idempotent. An entry of ours that is not what
+// a native form would write now (an old script entry, or the binary moved) is replaced in
+// place, so a reinstall never doubles it and Codex's trust is asked for only when the
+// entry really changes.
 func Install(f File) (Result, error) {
 	var res Result
 	bin := f.Binary
@@ -77,9 +127,12 @@ func Install(f File) (Result, error) {
 		}
 		bin = exe
 	}
-	if abs, err := filepath.Abs(bin); err == nil {
-		bin = abs
+	if !isWindowsPath(bin) || runtime.GOOS == "windows" {
+		if abs, err := filepath.Abs(bin); err == nil {
+			bin = abs
+		}
 	}
+	f.Binary = bin
 
 	path, err := resolveLink(f.Path)
 	if err != nil {
@@ -97,8 +150,10 @@ func Install(f File) (Result, error) {
 	if err != nil {
 		return res, fmt.Errorf("%s: %w", path, err)
 	}
-	if err := writeScript(f.Script, bin, f.Args); err != nil {
-		return res, err
+	if f.form() == FormScript {
+		if err := writeScript(f.Script, bin, f.Args); err != nil {
+			return res, err
+		}
 	}
 	if len(added) == 0 {
 		return res, nil
@@ -122,6 +177,7 @@ func Install(f File) (Result, error) {
 // Uninstall removes exactly the entries Install added, and the script.
 func Uninstall(f File) (Result, error) {
 	var res Result
+	f = f.withBinary()
 	path, err := resolveLink(f.Path)
 	if err != nil {
 		return res, err
@@ -150,6 +206,7 @@ func Uninstall(f File) (Result, error) {
 
 // Status reports, per event, whether a Merlin entry is present and usable.
 func Status(f File) ([]EventStatus, error) {
+	f = f.withBinary()
 	path, err := resolveLink(f.Path)
 	if err != nil {
 		return nil, err
@@ -168,11 +225,17 @@ func Status(f File) ([]EventStatus, error) {
 		if exists {
 			if m, ok, _ := f.findOwn(doc, ev); ok {
 				st.State, st.Group, st.Handler = Installed, m.groupIdx, m.innerIdx
-				script := strings.TrimSpace(m.command)
-				if bin, err := scriptBinary(script); err != nil {
-					st.State, st.Detail = MissingBinary, "script unreadable: "+script
-				} else if !executable(bin) {
-					st.State, st.Detail = MissingBinary, bin
+				switch script := strings.TrimSpace(m.command); {
+				case m.kind == FormScript && f.form() != FormScript:
+					st.State, st.Detail = MissingBinary, "runs the shell script "+script+"; merlin hooks install replaces it"
+				case m.kind == FormScript:
+					if bin, err := scriptBinary(script); err != nil {
+						st.State, st.Detail = MissingBinary, "script unreadable: "+script
+					} else if !executable(bin) {
+						st.State, st.Detail = MissingBinary, bin
+					}
+				case !executable(m.program):
+					st.State, st.Detail = MissingBinary, m.program
 				}
 			}
 		}
@@ -183,10 +246,28 @@ func Status(f File) ([]EventStatus, error) {
 
 // --- editing ---
 
-func (f File) ownGroup() string {
-	return `{"hooks": [{"type": "command", "command": ` + quote(f.Script) +
-		fmt.Sprintf(`, "timeout": %d}]}`, f.Timeout)
+// commandLine is the command a FormCommandLine entry runs: the binary, bare or in
+// PowerShell's quoted form (see quoteProgram), then the arguments.
+func (f File) commandLine() string { return quoteProgram(f.Binary) + " " + f.Args }
+
+// handler is the text of one entry of ours.
+func (f File) handler() string {
+	timeout := fmt.Sprintf(`, "timeout": %d}`, f.Timeout)
+	switch f.form() {
+	case FormExec:
+		args := strings.Fields(f.Args)
+		for i, a := range args {
+			args[i] = quote(a)
+		}
+		return `{"type": "command", "command": ` + quote(f.Binary) + `, "args": [` + strings.Join(args, ", ") + `]` + timeout
+	case FormCommandLine:
+		line := quote(f.commandLine())
+		return `{"type": "command", "command": ` + line + `, "commandWindows": ` + line + timeout
+	}
+	return `{"type": "command", "command": ` + quote(f.Script) + timeout
 }
+
+func (f File) ownGroup() string { return `{"hooks": [` + f.handler() + `]}` }
 
 func (f File) createdDocument() string {
 	var b strings.Builder
@@ -212,9 +293,13 @@ func (f File) addEntries(doc string) (string, []string, error) {
 	group := f.ownGroup()
 	var added []string
 	for _, ev := range f.Events {
-		if _, ok, err := f.findOwn(doc, ev); err != nil {
+		if m, ok, err := f.findOwn(doc, ev); err != nil {
 			return "", nil, err
 		} else if ok {
+			if f.form() != FormScript && !f.current(m) {
+				doc = doc[:m.handStart] + f.handler() + doc[m.handEnd:]
+				added = append(added, ev)
+			}
 			continue
 		}
 		hooks, ok, err := member(doc, root, "hooks")
@@ -247,7 +332,12 @@ func (f File) addEntries(doc string) (string, []string, error) {
 }
 
 type ownMatch struct {
-	command   string
+	command   string // the "command" as written
+	kind      Form   // FormScript, FormExec or FormCommandLine: what the entry is
+	program   string // the binary a native entry runs
+	winCmd    string // "commandWindows" of a FormCommandLine entry
+	handStart int    // offset of the handler object
+	handEnd   int
 	arrOpen   int // offset of the event array
 	groupIdx  int
 	innerOpen int // offset of group.hooks array
@@ -304,10 +394,20 @@ func (f File) findOwn(doc, ev string) (ownMatch, bool, error) {
 			if !ok {
 				continue
 			}
-			if cmd, ok := stringAt(doc, c); ok && f.isOwn(cmd) {
-				m.ours++
-				if m.innerIdx < 0 {
-					m.innerIdx, m.command = hi, cmd
+			cmd, ok := stringAt(doc, c)
+			if !ok {
+				continue
+			}
+			own, kind, program := f.recognise(doc, h.val, cmd)
+			if !own {
+				continue
+			}
+			m.ours++
+			if m.innerIdx < 0 {
+				m.innerIdx, m.command, m.kind, m.program = hi, cmd, kind, program
+				m.handStart, m.handEnd = h.val, h.end
+				if w, ok, _ := member(doc, h.val, "commandWindows"); ok {
+					m.winCmd, _ = stringAt(doc, w)
 				}
 			}
 		}
@@ -316,6 +416,61 @@ func (f File) findOwn(doc, ev string) (ownMatch, bool, error) {
 		}
 	}
 	return ownMatch{}, false, nil
+}
+
+// recognise reports whether the handler object at doc[h] with this command is Merlin's,
+// and of which kind. A script entry is recognised by the end of its command, whatever
+// MERLIN_HOME it was installed under. A native entry runs a program named merlin.exe,
+// wherever it lies, with exactly our arguments: nothing else counts, so another program's
+// entry is never taken, and a moved binary is still found.
+func (f File) recognise(doc string, h int, cmd string) (own bool, kind Form, program string) {
+	if strings.HasSuffix(strings.ReplaceAll(strings.TrimSpace(cmd), `\`, "/"), f.Suffix) {
+		return true, FormScript, ""
+	}
+	want := strings.Fields(f.Args)
+	switch f.Native {
+	case FormExec:
+		a, ok, _ := member(doc, h, "args")
+		if !ok || doc[a] != '[' {
+			return false, 0, ""
+		}
+		var args []string
+		if json.Unmarshal([]byte(doc[a:valueEnd(doc, a)]), &args) != nil || !slices.Equal(args, want) {
+			return false, 0, ""
+		}
+		if isExeName(cmd) || f.isBinary(cmd) {
+			return true, FormExec, cmd
+		}
+	case FormCommandLine:
+		if _, ok, _ := member(doc, h, "args"); ok {
+			return false, 0, ""
+		}
+		prog, rest := splitCommandLine(cmd)
+		if (isExeName(prog) || f.isBinary(prog)) && slices.Equal(strings.Fields(rest), want) {
+			return true, FormCommandLine, prog
+		}
+	}
+	return false, 0, ""
+}
+
+// isBinary reports whether program is the binary being installed, whatever it is named,
+// so that a renamed merlin.exe is still found again on a reinstall.
+func (f File) isBinary(program string) bool {
+	return f.Binary != "" && strings.EqualFold(strings.ReplaceAll(strings.TrimSpace(program), "/", `\`),
+		strings.ReplaceAll(f.Binary, "/", `\`))
+}
+
+// current reports whether an entry of ours is already what Install would write for
+// f.Binary, so that nothing in it changes.
+func (f File) current(m ownMatch) bool {
+	switch f.form() {
+	case FormExec:
+		return m.kind == FormExec && m.program == f.Binary
+	case FormCommandLine:
+		line := f.commandLine()
+		return m.kind == FormCommandLine && m.command == line && m.winCmd == line
+	}
+	return true
 }
 
 func (f File) removeEntries(doc string) (string, []string, error) {
@@ -498,5 +653,147 @@ func scriptBinary(script string) (string, error) {
 
 func executable(path string) bool {
 	st, err := os.Stat(path)
-	return err == nil && st.Mode().IsRegular() && st.Mode().Perm()&0o111 != 0
+	return err == nil && isExecutable(runtime.GOOS, st.Mode(), path)
+}
+
+// isExecutable says whether a file of this mode can be run as a program on goos: Windows
+// never sets the execute bits, so a regular file named *.exe counts there.
+func isExecutable(goos string, mode fs.FileMode, path string) bool {
+	if !mode.IsRegular() {
+		return false
+	}
+	if goos == "windows" {
+		return strings.EqualFold(winExt(path), ".exe")
+	}
+	return mode.Perm()&0o111 != 0
+}
+
+// winBase is the last element of a path written with / or \ separators.
+func winBase(p string) string {
+	if i := strings.LastIndexAny(p, `/\`); i >= 0 {
+		return p[i+1:]
+	}
+	return p
+}
+
+func winExt(p string) string {
+	b := winBase(p)
+	if i := strings.LastIndexByte(b, '.'); i >= 0 {
+		return b[i:]
+	}
+	return ""
+}
+
+// isExeName reports whether the program path is a file named merlin.exe.
+func isExeName(program string) bool {
+	return strings.EqualFold(winBase(strings.TrimSpace(program)), ExeName)
+}
+
+// isWindowsPath reports whether p is written as an absolute Windows path (C:\x, C:/x or \\host\x).
+func isWindowsPath(p string) bool {
+	if len(p) >= 3 && p[1] == ':' && (p[2] == '\\' || p[2] == '/') &&
+		(p[0] >= 'a' && p[0] <= 'z' || p[0] >= 'A' && p[0] <= 'Z') {
+		return true
+	}
+	return strings.HasPrefix(p, `\\`)
+}
+
+// quoteProgram writes a program path at the start of a Codex command line.
+//
+// Codex (rust-v0.179.0 and main) runs a hook through the session's shell, which on Windows
+// defaults to PowerShell: powershell -NoProfile -Command "<line>\nif ($?) { exit 0 }...".
+// cmd.exe (cmd.exe /C "<line>") is only the fallback. In PowerShell a line that starts with
+// a double-quoted path followed by arguments is a parse error, and a path in single quotes
+// needs a leading &, which cmd.exe does not understand. So a path is written bare when it
+// is safe unquoted in both shells, which is decided by an allowlist: a drive letter or UNC
+// start, then only letters, digits and \ : . _ - ~ /. Any other path is written in
+// PowerShell's form, & 'path', with each single quote doubled (PowerShell also takes the
+// curly quotes U+2018 to U+201B as single quotes, so those are doubled too).
+func quoteProgram(p string) string {
+	if bareSafe(p) {
+		return p
+	}
+	var b strings.Builder
+	b.WriteString("& '")
+	for _, r := range p {
+		b.WriteRune(r)
+		if isSingleQuote(r) {
+			b.WriteRune(r)
+		}
+	}
+	b.WriteByte('\'')
+	return b.String()
+}
+
+// isSingleQuote reports whether PowerShell reads r as a single quote.
+func isSingleQuote(r rune) bool {
+	return r == '\'' || r == '\u2018' || r == '\u2019' || r == '\u201a' || r == '\u201b'
+}
+
+// bareSafe reports whether a program path runs unquoted, and unchanged, in PowerShell and
+// cmd.exe alike.
+func bareSafe(p string) bool {
+	if !isWindowsPath(p) {
+		return false
+	}
+	for i, r := range p {
+		switch {
+		case r == ':' && i == 1:
+		case r == ':':
+			return false
+		case r < 0x80 && (r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'):
+		case r == '\\' || r == '.' || r == '_' || r == '-' || r == '~' || r == '/':
+		case r >= 0x80 && unicode.IsLetter(r):
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// splitCommandLine splits a command line into its program and the rest. The program is
+// written bare, in PowerShell's form (& 'path', quotes doubled; undone here) or in double
+// quotes (what older versions wrote, which PowerShell cannot run).
+func splitCommandLine(s string) (program, rest string) {
+	prog, rest, _ := parseCommandLine(s)
+	return prog, rest
+}
+
+// parseCommandLine is splitCommandLine that also says whether the program was written in
+// double quotes.
+func parseCommandLine(s string) (program, rest string, doubleQuoted bool) {
+	s = strings.TrimSpace(s)
+	if t := strings.TrimLeft(strings.TrimPrefix(s, "&"), " \t"); strings.HasPrefix(s, "&") && t != s[1:] {
+		if q, size := utf8.DecodeRuneInString(t); isSingleQuote(q) {
+			var b strings.Builder
+			for i := size; i < len(t); {
+				r, n := utf8.DecodeRuneInString(t[i:])
+				if isSingleQuote(r) {
+					if next, m := utf8.DecodeRuneInString(t[i+n:]); next == r {
+						b.WriteRune(r)
+						i += n + m
+						continue
+					}
+					tail := t[i+n:]
+					if tail != "" && tail[0] != ' ' && tail[0] != '\t' {
+						return s, "", false // PowerShell would not read this as a program and arguments
+					}
+					return b.String(), strings.TrimSpace(tail), false
+				}
+				b.WriteRune(r)
+				i += n
+			}
+			return b.String(), "", false
+		}
+	}
+	if strings.HasPrefix(s, `"`) {
+		if end := strings.IndexByte(s[1:], '"'); end >= 0 {
+			return s[1 : end+1], strings.TrimSpace(s[end+2:]), true
+		}
+		return s[1:], "", true
+	}
+	if i := strings.IndexAny(s, " \t"); i >= 0 {
+		return s[:i], strings.TrimSpace(s[i+1:]), false
+	}
+	return s, "", false
 }

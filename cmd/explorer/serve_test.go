@@ -2,14 +2,20 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -227,8 +233,9 @@ func TestServeDoesNotAddHooks(t *testing.T) {
 }
 
 // Once hooks are installed, serve keeps them, in the config dir only, pointing at itself.
+// With sh wrappers (macOS, Linux) the wrapper is written again; on Windows, where the entry
+// names merlin.exe itself, an entry that names it at another place is updated in place.
 func TestServeRefreshesInstalledHooks(t *testing.T) {
-	skipWindows(t, "hooks are shell scripts (notify.sh): merlin-dsj.6")
 	home := t.TempDir()
 	cfg := copyTree(t, fixtures.ClaudeDir())
 	install := exec.Command(binary(t), "hooks", "install")
@@ -236,24 +243,130 @@ func TestServeRefreshesInstalledHooks(t *testing.T) {
 	if out, err := install.CombinedOutput(); err != nil {
 		t.Fatalf("hooks install: %v\n%s", err, out)
 	}
+	settings := filepath.Join(cfg, "settings.json")
 	script := filepath.Join(home, "claude", "hooks", "notify.sh")
-	if err := os.Remove(script); err != nil {
-		t.Fatal(err)
-	}
+	moved := displaceHooks(t, settings, script)
 	p := startServe(t, home, cfg)
 	if code := p.terminate(t); code != 0 {
 		t.Errorf("exit code = %d", code)
 	}
-	b, err := os.ReadFile(filepath.Join(cfg, "settings.json"))
-	if err != nil {
-		t.Fatalf("settings.json: %v", err)
+	entries := hookEntries(t, settings)
+	if len(entries) != 5 {
+		t.Fatalf("settings.json has hooks for %d events, want 5:\n%s", len(entries), readFile(t, settings))
 	}
-	if !strings.Contains(string(b), "/claude/hooks/notify.sh") || !strings.Contains(string(b), home) {
+	if runtime.GOOS == "windows" {
+		for ev, hs := range entries {
+			if len(hs) != 1 || !sameFile(hs[0].Command, binary(t)) || !slices.Equal(hs[0].Args, []string{"hook"}) {
+				t.Errorf("%s: %+v does not run %s in exec form", ev, hs, binary(t))
+			}
+		}
+		if b := readFile(t, settings); strings.Contains(b, "notify.sh") || strings.Contains(b, moved) ||
+			strings.Contains(b, strings.ReplaceAll(moved, `\`, `\\`)) {
+			t.Errorf("settings.json still names the old place:\n%s", b)
+		}
+		if _, err := os.Stat(script); !os.IsNotExist(err) {
+			t.Errorf("serve wrote notify.sh: %v", err)
+		}
+		return
+	}
+	if b := readFile(t, settings); !strings.Contains(b, "/claude/hooks/notify.sh") || !strings.Contains(b, home) {
 		t.Errorf("settings.json lacks the hook for this home:\n%s", b)
 	}
 	if _, err := os.Stat(script); err != nil {
 		t.Errorf("notify.sh was not written again: %v", err)
 	}
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// hookEntry is one command hook as a harness reads it from its hooks file.
+type hookEntry struct {
+	Command        string   `json:"command"`
+	CommandWindows string   `json:"commandWindows"`
+	Args           []string `json:"args"`
+}
+
+// hookEntries lists the command hooks of a hooks file by event.
+func hookEntries(t *testing.T, path string) map[string][]hookEntry {
+	t.Helper()
+	var doc struct {
+		Hooks map[string][]struct {
+			Hooks []hookEntry `json:"hooks"`
+		} `json:"hooks"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, path)), &doc); err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	out := map[string][]hookEntry{}
+	for ev, groups := range doc.Hooks {
+		for _, g := range groups {
+			out[ev] = append(out[ev], g.Hooks...)
+		}
+	}
+	return out
+}
+
+// sameFile reports whether the two paths are one file.
+func sameFile(a, b string) bool {
+	sa, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	sb, err := os.Stat(b)
+	return err == nil && os.SameFile(sa, sb)
+}
+
+// programOf is the program a Codex command line starts with: bare, or & 'path' in
+// PowerShell's form (single quotes doubled inside).
+func programOf(line string) string {
+	line = strings.TrimSpace(line)
+	if rest, ok := strings.CutPrefix(line, "& '"); ok {
+		var b strings.Builder
+		for i := 0; i < len(rest); i++ {
+			if rest[i] == '\'' {
+				if i+1 < len(rest) && rest[i+1] == '\'' {
+					i++
+				} else {
+					break
+				}
+			}
+			b.WriteByte(rest[i])
+		}
+		return b.String()
+	}
+	prog, _, _ := strings.Cut(line, " ")
+	return prog
+}
+
+// displaceHooks breaks the installed hooks the way the platform's form can break: with sh
+// wrappers by deleting the wrapper, and on Windows by pointing the entries at a merlin.exe
+// in another folder, as after the binary moved. It returns that other path (unescaped).
+func displaceHooks(t *testing.T, hooksFile, script string) string {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		if err := os.Remove(script); err != nil {
+			t.Fatal(err)
+		}
+		return ""
+	}
+	moved := filepath.Join(t.TempDir(), "old-place", "merlin.exe")
+	esc := func(p string) string { return strings.ReplaceAll(p, `\`, `\\`) }
+	doc := readFile(t, hooksFile)
+	if !strings.Contains(doc, esc(binary(t))) {
+		t.Fatalf("the entries do not name %s:\n%s", binary(t), doc)
+	}
+	doc = strings.ReplaceAll(doc, esc(binary(t)), esc(moved))
+	if err := os.WriteFile(hooksFile, []byte(doc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return moved
 }
 
 // The home is ~/.merlin, which the earlier Merlin program also used. Its files may still
@@ -340,7 +453,6 @@ func TestServeSharesTheHomeWithTheEarlierProgram(t *testing.T) {
 // merlin hooks install codex edits hooks.json in CODEX_HOME only; serve then keeps those
 // hooks and adds none for Claude Code; uninstall removes them.
 func TestHooksForCodex(t *testing.T) {
-	skipWindows(t, "hooks are shell scripts (notify.sh): merlin-dsj.6")
 	home := t.TempDir()
 	cfg := copyTree(t, fixtures.ClaudeDir())
 	codexHome := t.TempDir()
@@ -362,8 +474,24 @@ func TestHooksForCodex(t *testing.T) {
 	if !strings.Contains(out, "codex: installed 5 hooks in "+hooksJSON) || !strings.Contains(out, "/hooks") {
 		t.Errorf("install output:\n%s", out)
 	}
-	if b, err := os.ReadFile(hooksJSON); err != nil || strings.Count(string(b), "/codex/hooks/notify.sh") != 5 {
-		t.Errorf("hooks.json: %v\n%s", err, b)
+	entries := hookEntries(t, hooksJSON)
+	if len(entries) != 5 {
+		t.Errorf("hooks.json has hooks for %d events, want 5:\n%s", len(entries), readFile(t, hooksJSON))
+	}
+	for ev, hs := range entries {
+		if len(hs) != 1 {
+			t.Errorf("%s: %+v", ev, hs)
+			continue
+		}
+		if runtime.GOOS == "windows" {
+			// The entry runs merlin.exe itself, in "command" and "commandWindows" alike.
+			if hs[0].Command != hs[0].CommandWindows || !sameFile(programOf(hs[0].Command), binary(t)) ||
+				!strings.HasSuffix(hs[0].Command, " hook codex") {
+				t.Errorf("%s: %+v", ev, hs[0])
+			}
+		} else if filepath.ToSlash(hs[0].Command) != filepath.ToSlash(script) {
+			t.Errorf("%s: %+v", ev, hs[0])
+		}
 	}
 	if _, err := os.Stat(filepath.Join(cfg, "settings.json")); !os.IsNotExist(err) {
 		t.Errorf("installing for Codex touched settings.json: %v", err)
@@ -375,14 +503,18 @@ func TestHooksForCodex(t *testing.T) {
 		t.Errorf("status output:\n%s", out)
 	}
 
-	if err := os.Remove(script); err != nil {
-		t.Fatal(err)
-	}
+	moved := displaceHooks(t, hooksJSON, script)
 	p := startServeEnv(t, []string{"CODEX_HOME=" + codexHome}, home, cfg)
 	if code := p.terminate(t); code != 0 {
 		t.Errorf("exit code = %d", code)
 	}
-	if _, err := os.Stat(script); err != nil {
+	if runtime.GOOS == "windows" {
+		for ev, hs := range hookEntries(t, hooksJSON) {
+			if len(hs) != 1 || !sameFile(programOf(hs[0].Command), binary(t)) || hs[0].Command != hs[0].CommandWindows {
+				t.Errorf("serve did not bring the Codex entry for %s up to date: %+v (it was moved to %s)", ev, hs, moved)
+			}
+		}
+	} else if _, err := os.Stat(script); err != nil {
 		t.Errorf("serve did not write the Codex notify.sh again: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(cfg, "settings.json")); !os.IsNotExist(err) {
@@ -393,11 +525,131 @@ func TestHooksForCodex(t *testing.T) {
 	if !strings.Contains(out, "codex: removed 5 hooks") {
 		t.Errorf("uninstall output:\n%s", out)
 	}
-	if b, _ := os.ReadFile(hooksJSON); strings.Contains(string(b), "notify.sh") {
+	if b := readFile(t, hooksJSON); strings.Contains(b, "notify.sh") || strings.Contains(b, "merlin") ||
+		len(hookEntries(t, hooksJSON)) != 0 {
 		t.Errorf("hooks.json still has entries:\n%s", b)
 	}
 	if _, err := os.Stat(script); !os.IsNotExist(err) {
 		t.Errorf("notify.sh left: %v", err)
+	}
+}
+
+// hookRuns lists the commands that run a hook entry the way its harness does. Claude Code
+// spawns an entry with "args" directly and gives a plain command to a shell. Codex (rust-v0.179.0)
+// runs the line in the session's shell, which on Windows is PowerShell:
+// powershell -NoProfile -Command "<line>\nif ($?) { exit 0 }\nif ($LASTEXITCODE) { exit $LASTEXITCODE }\nexit 1",
+// with cmd.exe /C "<line>" as the fallback, which can only run a line that is not in
+// PowerShell's & 'path' form. Each command is returned with a name.
+func hookRuns(t *testing.T, harness string, entry hookEntry) map[string]*exec.Cmd {
+	t.Helper()
+	runs := map[string]*exec.Cmd{}
+	switch {
+	case len(entry.Args) > 0:
+		runs["exec"] = exec.Command(entry.Command, entry.Args...)
+	case runtime.GOOS != "windows":
+		runs["sh"] = exec.Command("/bin/sh", "-c", entry.Command)
+	default:
+		line := entry.CommandWindows
+		if line == "" {
+			line = entry.Command
+		}
+		script := line + "\nif ($?) { exit 0 }\nif ($LASTEXITCODE) { exit $LASTEXITCODE }\nexit 1"
+		for _, ps := range []string{"powershell.exe", "pwsh.exe"} {
+			if path, err := exec.LookPath(ps); err == nil {
+				runs[ps] = exec.Command(path, "-NoProfile", "-Command", script)
+			} else if ps == "powershell.exe" {
+				t.Fatalf("no powershell.exe: %v", err)
+			}
+		}
+		if !strings.HasPrefix(line, "&") {
+			cmd := exec.Command("cmd.exe")
+			setCmdLine(cmd, `cmd.exe /C "`+line+`"`)
+			runs["cmd.exe"] = cmd
+		}
+	}
+	return runs
+}
+
+// The installed hook command, run as the harness runs it from the file, delivers the event
+// to the daemon, prints nothing and exits 0, from a merlin in a plain directory and from
+// one whose directory has a space and an apostrophe in its name.
+func TestInstalledHookCommandDeliversTheEvent(t *testing.T) {
+	for _, harness := range []string{claudeHarness, "codex"} {
+		for _, c := range []struct{ name, dirName string }{{"plain", "plain"}, {"quirky", "John O'Brien & Co"}} {
+			dirName := c.dirName
+			t.Run(harness+"/"+c.name, func(t *testing.T) {
+				home := t.TempDir()
+				cfg := copyTree(t, fixtures.ClaudeDir())
+				codexHome := t.TempDir()
+				env := []string{"MERLIN_HOME=" + home, "CLAUDE_CONFIG_DIR=" + cfg, "CODEX_HOME=" + codexHome}
+
+				// The binary the hooks name is this copy, in a directory of that name.
+				dir := filepath.Join(t.TempDir(), dirName)
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				exe := filepath.Join(dir, "merlin"+exeSuffix())
+				if err := os.WriteFile(exe, []byte(readFile(t, binary(t))), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				install := exec.Command(exe, "hooks", "install", harness)
+				install.Env = isolatedEnv(t, env...)
+				if out, err := install.CombinedOutput(); err != nil {
+					t.Fatalf("hooks install: %v\n%s", err, out)
+				}
+				file := filepath.Join(cfg, "settings.json")
+				if harness == "codex" {
+					file = filepath.Join(codexHome, "hooks.json")
+				}
+				entries := hookEntries(t, file)["Stop"]
+				if len(entries) != 1 {
+					t.Fatalf("Stop entries: %+v\n%s", entries, readFile(t, file))
+				}
+				entry := entries[0]
+
+				type delivery struct{ query, body string }
+				got := make(chan delivery, 8)
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					b, _ := io.ReadAll(r.Body)
+					select {
+					case got <- delivery{r.URL.Query().Get("harness"), string(b)}:
+					default:
+					}
+				}))
+				defer srv.Close()
+				u, _ := url.Parse(srv.URL)
+				port, _ := strconv.Atoi(u.Port())
+				writePort(t, home, port)
+
+				const event = `{"hook_event_name":"Stop","session_id":"s"}`
+				want := delivery{"", event}
+				if harness == "codex" {
+					want.query = "codex"
+				}
+				runs := hookRuns(t, harness, entry)
+				if len(runs) == 0 {
+					t.Fatal("no way to run the entry")
+				}
+				for name, cmd := range runs {
+					cmd.Env = isolatedEnv(t, env...)
+					cmd.Stdin = strings.NewReader(event)
+					var o, e bytes.Buffer
+					cmd.Stdout, cmd.Stderr = &o, &e
+					if err := cmd.Run(); err != nil || o.Len() != 0 || e.Len() != 0 {
+						t.Errorf("%s running %+v: err=%v out=%q err=%q", name, entry, err, o.String(), e.String())
+						continue
+					}
+					select {
+					case d := <-got:
+						if d != want {
+							t.Errorf("%s: daemon got %+v, want %+v", name, d, want)
+						}
+					case <-time.After(5 * time.Second):
+						t.Errorf("%s: the event did not reach the daemon (command %+v)", name, entry)
+					}
+				}
+			})
+		}
 	}
 }
 

@@ -4,7 +4,9 @@
 // Codex skips a new or changed command hook until the user trusts it in /hooks; it keeps
 // that trust in config.toml under [hooks.state."<hooks.json>:<event>:<group>:<handler>"].
 // Merlin never writes config.toml: Status only reads it. The entries run a fixed script
-// path, so trust given once survives reinstalls and binary upgrades.
+// path, so trust given once survives reinstalls and binary upgrades. On Windows the entry
+// names the binary itself; it is rewritten only when that path changes, so trust given once
+// survives reinstalls and upgrades at the same path.
 package hooks
 
 import (
@@ -31,7 +33,12 @@ const scriptSuffix = "/codex/hooks/notify.sh"
 type Config struct {
 	CodexHome    string // CODEX_HOME, normally ~/.codex
 	ExplorerHome string // MERLIN_HOME
-	Binary       string // merlin binary recorded in notify.sh; default os.Executable
+	Binary       string // merlin binary recorded in notify.sh or the entries; default os.Executable
+	// Form is the entry shape. The zero value is the platform's: the notify.sh wrapper,
+	// except on Windows, where there may be no sh and the entry runs merlin.exe and
+	// "hook codex" as one command line (the path bare, or as & 'path' when it needs quoting,
+	// because Codex runs it in PowerShell there), in "command" and "commandWindows".
+	Form hookfile.Form
 }
 
 // HooksPath is the hooks.json that is edited.
@@ -46,6 +53,7 @@ func (c Config) file() hookfile.File {
 	return hookfile.File{
 		Path: c.HooksPath(), Script: c.ScriptPath(), Suffix: scriptSuffix, Events: Events,
 		Timeout: hookTimeoutSeconds, Args: "hook codex", Binary: c.Binary,
+		Form: c.Form, Native: hookfile.FormCommandLine,
 	}
 }
 
@@ -55,7 +63,7 @@ const (
 	Disabled  hookfile.State = "installed, disabled in Codex (/hooks)"
 )
 
-// Install writes notify.sh and adds one entry per event to hooks.json, leaving every
+// Install writes notify.sh (not on Windows) and adds one entry per event to hooks.json, leaving every
 // other byte of the file alone. It is idempotent. New entries run only once trusted.
 func Install(c Config) (hookfile.Result, error) { return hookfile.Install(c.file()) }
 

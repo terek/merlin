@@ -22,7 +22,11 @@ const scriptSuffix = "/claude/hooks/notify.sh"
 type Config struct {
 	ClaudeConfigDir string // directory holding settings.json
 	ExplorerHome    string // MERLIN_HOME
-	Binary          string // explorer binary recorded in notify.sh; default os.Executable
+	Binary          string // explorer binary recorded in notify.sh or the entries; default os.Executable
+	// Form is the entry shape. The zero value is the platform's: the notify.sh wrapper,
+	// except on Windows, where there may be no sh and the entry runs merlin.exe itself in
+	// Claude Code's exec form ("command": the .exe, "args": ["hook"]).
+	Form hookfile.Form
 }
 
 // SettingsPath is the settings.json that is edited.
@@ -37,6 +41,7 @@ func (c Config) file() hookfile.File {
 	return hookfile.File{
 		Path: c.SettingsPath(), Script: c.ScriptPath(), Suffix: scriptSuffix, Events: Events,
 		Timeout: hookTimeoutSeconds, Args: "hook", Binary: c.Binary,
+		Form: c.Form, Native: hookfile.FormExec,
 	}
 }
 
@@ -55,7 +60,7 @@ const (
 // EventStatus is the status of one event.
 type EventStatus = hookfile.EventStatus
 
-// Install writes notify.sh and adds one entry per event to settings.json,
+// Install writes notify.sh (not on Windows) and adds one entry per event to settings.json,
 // leaving every other byte of the file alone. It is idempotent.
 func Install(c Config) (Result, error) { return hookfile.Install(c.file()) }
 
