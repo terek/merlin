@@ -1,7 +1,7 @@
 // Which daemon version a page loaded with, whether the daemon has since changed, and whether
 // a newer release is waiting to be installed.
 
-export type UpdateState = 'available' | 'downloading' | 'ready' | 'installing' | 'blocked'
+export type UpdateState = 'available' | 'downloading' | 'ready' | 'installing' | 'blocked' | 'manual'
 
 /** A release the daemon found and did not install. */
 export interface Available {

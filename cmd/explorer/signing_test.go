@@ -17,7 +17,7 @@ func TestUpgradeRefusesUnsignedReleases(t *testing.T) {
 		mode sigMode
 		want string
 	}{
-		"missing .sig":  {sigNone, "MERLIN_VERSION=0.9.0"},
+		"missing .sig":  {sigNone, installerCommand("0.9.0")},
 		"untrusted key": {sigStranger, "no signature from a key this merlin trusts"},
 		"tampered":      {sigTampered, "does not match"},
 		"garbage .sig":  {sigGarbage, "no merlin-sig-v1 signature"},

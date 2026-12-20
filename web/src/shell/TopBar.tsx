@@ -55,7 +55,7 @@ function ThemeControl() {
   )
 }
 
-/** The popover's update block: the release, Install and what it is doing, or the command when blocked. */
+/** The popover's update block: the release, Install and what it is doing, or the command when blocked or manual (this daemon cannot install by itself). */
 function UpdateRow({ update }: { update: Available }) {
   const install = useInstall()
   const [phase, setPhase] = useState<'idle' | 'installing' | 'restarting'>('idle')
@@ -81,7 +81,7 @@ function UpdateRow({ update }: { update: Available }) {
           {update.version}
         </a>
       </div>
-      {update.state === 'blocked' ? (
+      {update.state === 'blocked' || update.state === 'manual' ? (
         <p className="m-0 select-text break-words text-muted">
           {update.reason ?? 'Merlin cannot install this update by itself.'}
         </p>
@@ -97,9 +97,11 @@ function UpdateRow({ update }: { update: Available }) {
           )}
         </>
       )}
-      <p className="m-0 text-faint">
-        Turn on auto-upgrade: <code className="select-text">merlin autoupgrade</code>
-      </p>
+      {update.state !== 'manual' && (
+        <p className="m-0 text-faint">
+          Turn on auto-upgrade: <code className="select-text">merlin autoupgrade</code>
+        </p>
+      )}
     </div>
   )
 }

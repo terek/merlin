@@ -1568,7 +1568,7 @@ const idleProgress: ScanProgress = {
   missing: 0,
 }
 
-// MOCK_UPDATE=<available|downloading|ready|installing|blocked> offers version 9.9.9 in that state.
+// MOCK_UPDATE=<available|downloading|ready|installing|blocked|manual> offers version 9.9.9 in that state.
 // POST /api/upgrade answers after 1.5 s, then the stream drops and the next hello reports 9.9.9.
 // MOCK_UPDATE_FAIL=1 makes the POST fail with a 500.
 const updateState = process.env.MOCK_UPDATE
@@ -1576,6 +1576,8 @@ let runningVersion = '1.0.0'
 function updateEvent() {
   const reasons: Record<string, string> = {
     blocked: 'cannot write to /usr/local/bin; run: sudo /usr/local/bin/merlin upgrade',
+    manual:
+      'Run merlin upgrade in a terminal, then restart merlin serve: press Ctrl+C in its window, then run merlin serve.',
     available: 'last attempt failed: checksum mismatch',
   }
   return {
@@ -1589,7 +1591,7 @@ async function upgrade(req: Request): Promise<Response> {
   const body = (await req.json()) as { version?: string }
   await new Promise((r) => setTimeout(r, 1500))
   if (process.env.MOCK_UPDATE_FAIL) return fail(500, 'internal', 'download failed: connection reset')
-  if (!updateState || body.version !== '9.9.9' || updateState === 'blocked')
+  if (!updateState || body.version !== '9.9.9' || updateState === 'blocked' || updateState === 'manual')
     return fail(409, 'conflict', 'nothing to install')
   setTimeout(() => {
     runningVersion = '9.9.9'

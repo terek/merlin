@@ -128,9 +128,7 @@ func TestPrefetchDevBuildStagesNothing(t *testing.T) {
 }
 
 func TestPrefetchUnwritableDirIsBlocked(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root can write anywhere")
-	}
+	skipUnwritable(t)
 	home := cleanEnv(t)
 	rel := &fakeRelease{latest: "0.6.3"}
 	rel.start(t)

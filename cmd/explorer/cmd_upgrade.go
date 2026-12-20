@@ -26,12 +26,20 @@ import (
 	"github.com/terek/merlin/internal/release"
 )
 
-// installCommand is how merlin is installed, and the fallback when upgrade fails.
-const installCommand = "curl -fsSL https://merlin.dev/install.sh | bash"
+// installCommand is how merlin is installed on macOS and Linux, and the fallback when
+// upgrade fails there; installCommandWindows is its Windows counterpart.
+const (
+	installCommand        = "curl -fsSL https://merlin.dev/install.sh | bash"
+	installCommandWindows = "irm https://merlin.dev/install.ps1 | iex"
+)
 
-// Seams for tests: where releases live, which binary to replace, and which host to
-// ask whether `merlin serve` is running.
+// Seams for tests: the platform, where releases live, which binary to replace, and which
+// host to ask whether `merlin serve` is running.
 var (
+	hostOS, hostArch = runtime.GOOS, runtime.GOARCH
+	// selfRestarts says whether merlin serve may install a release by itself and restart into
+	// it. It cannot on Windows yet (merlin-dsj.11): a running .exe is not replaced by an exec.
+	selfRestarts   = func() bool { return hostOS != "windows" }
 	releasesURL    = "https://github.com/terek/merlin/releases"
 	executablePath = os.Executable
 	homeDir        = paths.Home
@@ -67,7 +75,7 @@ func runUpgrade(args []string) int {
 	}
 	applyReleasesEnv()
 	if err := upgrade(os.Stdout, *check, *force, *want); err != nil {
-		fmt.Fprintf(os.Stderr, "merlin upgrade: %v\n\nTo upgrade by hand, run the installer:\n\n  %s\n", err, installCommand)
+		fmt.Fprintf(os.Stderr, "merlin upgrade: %v\n\nTo upgrade by hand, run the installer:\n\n  %s\n", err, installerCommand(""))
 		return 1
 	}
 	return 0
@@ -101,7 +109,7 @@ func upgrade(w io.Writer, check, force bool, want string) error {
 		} else {
 			fmt.Fprintf(w, "merlin %s is up to date (latest release: %s).\n", cur, latest)
 		}
-		if home, err := homeDir(); err == nil {
+		if home, err := homeDir(); err == nil && selfRestarts() {
 			if pol, _ := upgradePolicy(home, false); pol == config.UpgradePatch {
 				fmt.Fprintln(w, patchReport(cur, home))
 			}
@@ -185,6 +193,9 @@ func upgradeTo(w io.Writer, check, force bool, want string) error {
 // undoWarning says, when auto-upgrade would move the install off the pinned version v,
 // that it will and how to stop it; "" when it would not (or cannot be told).
 func undoWarning(home, v string) string {
+	if !selfRestarts() {
+		return "" // serve installs nothing by itself here
+	}
 	pol, src := upgradePolicy(home, false)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -235,10 +246,39 @@ func install(w io.Writer, cur, target string) error {
 	}
 	fmt.Fprintf(w, "✓ installed %s (merlin %s)\n", dest, target)
 
+	if !selfRestarts() {
+		fmt.Fprintln(w, restartHow)
+		return nil
+	}
 	if v := runningServeVersion(); v != "" && v != target {
 		fmt.Fprintf(w, "The running merlin serve (%s) switches to %s within a minute.\n", v, target)
 	}
 	return nil
+}
+
+// restartHow tells a person where merlin serve does not restart itself what to do after an upgrade.
+const restartHow = "The new version is used once merlin serve is restarted: press Ctrl+C in its window, then run: merlin serve"
+
+// installerCommand is the installer to run by hand on this OS; version, when set, pins a release.
+func installerCommand(version string) string {
+	if hostOS == "windows" {
+		if version != "" {
+			return fmt.Sprintf(`$env:MERLIN_VERSION = "%s"; %s`, version, installCommandWindows)
+		}
+		return installCommandWindows
+	}
+	if version != "" {
+		return "MERLIN_VERSION=" + version + " " + installCommand
+	}
+	return installCommand
+}
+
+// cannotWrite is what to say when the directory of the binary refuses a new file.
+func cannotWrite(dir, dest string) string {
+	if hostOS == "windows" {
+		return fmt.Sprintf("cannot write to %s; run merlin upgrade from an Administrator PowerShell, or install merlin in a folder you can write to: %s", dir, installCommandWindows)
+	}
+	return fmt.Sprintf("cannot write to %s; run: sudo %s upgrade", dir, dest)
 }
 
 // releaseStatus is the HTTP status of release v's SHA256SUMS: 200 when the release exists.
@@ -277,7 +317,7 @@ func stageRelease(ctx context.Context, dest, latest string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	asset := "merlin-" + target
+	asset := assetName(target)
 	base := releasesURL + "/download/v" + latest
 	sums, err := fetchSignedSums(ctx, base, latest)
 	if err != nil {
@@ -288,10 +328,11 @@ func stageRelease(ctx context.Context, dest, latest string) (string, error) {
 		return "", err
 	}
 	dir := filepath.Dir(dest)
-	f, err := os.CreateTemp(dir, ".merlin.upgrade.*")
+	// The staged file is run before it is installed, and Windows runs only what is named .exe.
+	f, err := os.CreateTemp(dir, ".merlin.upgrade.*"+exeSuffixFor(hostOS))
 	if err != nil {
 		if errors.Is(err, os.ErrPermission) {
-			return "", fmt.Errorf("cannot write to %s; run: sudo %s upgrade", dir, dest)
+			return "", errors.New(cannotWrite(dir, dest))
 		}
 		return "", err
 	}
@@ -340,7 +381,7 @@ func fetchSignedSums(ctx context.Context, base, v string) ([]byte, error) {
 	defer resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusNotFound:
-		return nil, refuse("the release has no SHA256SUMS.sig; to install an old unsigned release, use the installer: MERLIN_VERSION=" + v + " " + installCommand)
+		return nil, refuse("the release has no SHA256SUMS.sig; to install an old unsigned release, use the installer: " + installerCommand(v))
 	case resp.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("download failed: %s/SHA256SUMS.sig gave %s", base, resp.Status)
 	}
@@ -354,10 +395,15 @@ func fetchSignedSums(ctx context.Context, base, v string) ([]byte, error) {
 	return sums, nil
 }
 
-// swapBinary installs staged as dest. The current binary is first hard-linked (or, where
-// that is impossible, copied) to .merlin.prev beside it, so dest never goes missing and a
-// failed start can roll back. Failing to keep that copy does not stop the upgrade.
+// swapBinary installs staged as dest. On Windows a running .exe cannot be overwritten, so
+// the current one is renamed aside instead (see swapRunning). Elsewhere the current binary
+// is first hard-linked (or, where that is impossible, copied) to .merlin.prev beside it, so
+// dest never goes missing and a failed start can roll back. Failing to keep that copy does
+// not stop the upgrade.
 func swapBinary(staged, dest string) error {
+	if hostOS == "windows" {
+		return swapRunning(staged, dest)
+	}
 	prev := filepath.Join(filepath.Dir(dest), prevName)
 	os.Remove(prev)
 	if err := os.Link(dest, prev); err != nil {
@@ -418,11 +464,25 @@ func latestVersion(ctx context.Context) (string, error) {
 
 // releaseTarget names this host the way release assets do, e.g. darwin-arm64.
 func releaseTarget() (string, error) {
-	arch := map[string]string{"arm64": "arm64", "amd64": "x64"}[runtime.GOARCH]
-	if (runtime.GOOS != "darwin" && runtime.GOOS != "linux") || arch == "" {
-		return "", fmt.Errorf("there is no release for %s/%s", runtime.GOOS, runtime.GOARCH)
+	arch := map[string]string{"arm64": "arm64", "amd64": "x64"}[hostArch]
+	if (hostOS != "darwin" && hostOS != "linux" && hostOS != "windows") || arch == "" {
+		return "", fmt.Errorf("there is no release for %s/%s", hostOS, hostArch)
 	}
-	return runtime.GOOS + "-" + arch, nil
+	return hostOS + "-" + arch, nil
+}
+
+// exeSuffixFor is the extension of an executable on goos.
+func exeSuffixFor(goos string) string {
+	if goos == "windows" {
+		return ".exe"
+	}
+	return ""
+}
+
+// assetName is the file of a release target on the release page: merlin-darwin-arm64,
+// merlin-windows-x64.exe.
+func assetName(target string) string {
+	return "merlin-" + target + exeSuffixFor(hostOS)
 }
 
 func get(ctx context.Context, url string) (*http.Response, error) {

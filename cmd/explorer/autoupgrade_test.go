@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -70,7 +71,7 @@ func TestAutoUpgradeInstalls(t *testing.T) {
 	if !strings.Contains(contents(t, prev), "merlin 0.6.2") {
 		t.Errorf("%s does not hold the old binary", prevName)
 	}
-	if fi, err := os.Stat(prev); err != nil || fi.Mode()&0o111 == 0 {
+	if fi, err := os.Stat(prev); err != nil || (runtime.GOOS != "windows" && fi.Mode()&0o111 == 0) {
 		t.Errorf("prev not executable: %v %v", fi, err)
 	}
 	if !au.wasInstalled() {
@@ -171,9 +172,7 @@ func TestAutoUpgradeSeesConfigEdits(t *testing.T) {
 }
 
 func TestAutoUpgradeUnwritableDestination(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root can write anywhere")
-	}
+	skipUnwritable(t)
 	home := quietEnv(t)
 	rel := &fakeRelease{latest: "0.6.3"}
 	rel.start(t)
@@ -236,21 +235,21 @@ func TestBinaryChanged(t *testing.T) {
 		t.Fatal("changed with nothing touched")
 	}
 	// Rewritten but the same version: no restart, and not asked again.
-	os.WriteFile(real, []byte("#!/bin/sh\n# padded\necho merlin 0.6.2\n"), 0o755)
+	writeFake(t, real, "0.6.2 padded")
 	if au.binaryChanged() || au.binaryChanged() {
 		t.Fatal("changed for the same version")
 	}
 	// A different version.
-	os.WriteFile(real, []byte("#!/bin/sh\n# padded more\necho merlin 0.7.0\n"), 0o755)
+	writeFake(t, real, "0.7.0")
 	if !au.binaryChanged() {
 		t.Fatal("not changed for a new version")
 	}
 	// A broken file (mid-write) is looked at again next time rather than trusted.
-	os.WriteFile(real, []byte("#!/bin/sh\nexit 1\n"), 0o755)
+	writeFake(t, real, "!fail")
 	if au.binaryChanged() || au.binaryChanged() {
 		t.Fatal("changed for a binary that does not run")
 	}
-	os.WriteFile(real, []byte("#!/bin/sh\n# fixed up\necho merlin 0.8.0\n"), 0o755)
+	writeFake(t, real, "0.8.0")
 	if !au.binaryChanged() {
 		t.Fatal("missed the finished file")
 	}
@@ -319,7 +318,7 @@ func TestRollbackRestoresPreviousBinary(t *testing.T) {
 	home := quietEnv(t)
 	real := installed(t, "0.6.3") // this process is the new version
 	prev := filepath.Join(filepath.Dir(real), prevName)
-	os.WriteFile(prev, []byte("#!/bin/sh\necho merlin 0.6.2\n"), 0o755)
+	writeFake(t, prev, "0.6.2")
 	t.Setenv(upgradedFromEnv, "0.6.2")
 	calls := captureExec(t)
 

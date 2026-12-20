@@ -96,8 +96,7 @@ func runServe(args []string) int {
 		opts.OnProgress = func(pr engine.Progress) { con.SetProgress(progressOf(pr)) }
 	}
 	au := newAutoUpgrader(home, *noUpgrade)
-	opts.Upgrade, opts.UpgradeInterval = au.run, *upgradeEvery
-	opts.BinaryChanged = au.binaryChanged
+	wireUpgrades(&opts, au, *upgradeEvery)
 	if !*noHooks {
 		// Hooks are opt-in (merlin hooks install). Once any of a harness's are there, serve
 		// keeps its set complete and pointing at this binary.
@@ -164,6 +163,33 @@ func runServe(args []string) int {
 		}
 	}
 	return fail(err)
+}
+
+// wireUpgrades connects the daemon to the auto-upgrader: the periodic check (which also
+// reports releases it does not install) and, where merlin can restart itself, the watch for a
+// binary that someone else replaced. Where it cannot (Windows), there is no binary watch, so
+// nothing ever asks the daemon to restart.
+func wireUpgrades(opts *daemon.Options, au *autoUpgrader, every time.Duration) {
+	opts.Upgrade, opts.UpgradeInterval = au.run, every
+	if selfRestarts() {
+		opts.BinaryChanged = au.binaryChanged
+	}
+}
+
+// installHook is server.Options.Install: the web UI's install button, which puts a release in
+// place and restarts the daemon into it. It is nil (no such route) where merlin does not restart
+// itself; the update event then tells the UI to show the command instead.
+func installHook(au *autoUpgrader, restart func()) func(context.Context, string) error {
+	if !selfRestarts() {
+		return nil
+	}
+	return func(ctx context.Context, v string) error {
+		if err := au.installNow(ctx, v); err != nil {
+			return err
+		}
+		restart() // does not block; Run lets this response out before it closes the listener
+		return nil
+	}
 }
 
 // printServeBanner is the styled start-up banner (stderr is a terminal).
@@ -263,16 +289,10 @@ func apiOptions(d *daemon.Daemon, pricer *pricing.Table, au *autoUpgrader) serve
 		Prices:       pricer,
 		Version:      version,
 		Update:       au.update,
-		Install: func(ctx context.Context, v string) error {
-			if err := au.installNow(ctx, v); err != nil {
-				return err
-			}
-			d.Restart() // does not block; Run lets this response out before it closes the listener
-			return nil
-		},
-		Catalog:   d.Catalog,
-		Subscribe: d.Events().Subscribe,
-		Harnesses: harnessInfos(),
+		Install:      installHook(au, d.Restart),
+		Catalog:      d.Catalog,
+		Subscribe:    d.Events().Subscribe,
+		Harnesses:    harnessInfos(),
 		Registry: func() catalog.Registry {
 			reg, err := liveRegistry()
 			if err != nil {

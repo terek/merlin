@@ -76,6 +76,14 @@ describe('update state', () => {
     expect(seeAvailable(s, '1.1.0', 'blocked', 'run: sudo merlin upgrade')).toBe(s)
     expect(seeAvailable(s, '1.1.0', 'ready').available).toEqual({ version: '1.1.0', state: 'ready' })
   })
+  test('manual is carried like blocked: a state with a reason and no install', () => {
+    const reason = 'Run merlin upgrade in a terminal, then restart merlin serve.'
+    expect(seeAvailable(loaded, '1.1.0', 'manual', reason).available).toEqual({
+      version: '1.1.0',
+      state: 'manual',
+      reason,
+    })
+  })
   test('the hidden rules hold for every state', () => {
     const s = seeAvailable(loaded, '1.1.0', 'ready')
     expect(availableToShow(s)?.state).toBe('ready')

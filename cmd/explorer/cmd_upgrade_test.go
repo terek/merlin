@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -18,8 +19,8 @@ import (
 )
 
 // fakeRelease serves a release laid out like GitHub's: /latest redirects to the tag,
-// /download/v<ver>/ holds SHA256SUMS and the binary for this host. The binary is a
-// shell script that prints `merlin <reports>`.
+// /download/v<ver>/ holds SHA256SUMS and the binary for this host. The binary is a small real
+// executable (fakeBinary) that prints `merlin <reports>`.
 type fakeRelease struct {
 	latest    string
 	reports   string // what the downloaded binary says it is; default latest
@@ -45,7 +46,6 @@ const (
 
 func (f *fakeRelease) start(t *testing.T) {
 	t.Helper()
-	skipWindows(t, "upgrade has no Windows release target and swaps a shell-script stand-in for the binary: merlin-dsj.9")
 	target, err := releaseTarget()
 	if err != nil {
 		t.Skip(err)
@@ -54,7 +54,7 @@ func (f *fakeRelease) start(t *testing.T) {
 	if reports == "" {
 		reports = f.latest
 	}
-	bin := []byte("#!/bin/sh\necho merlin " + reports + "\n")
+	bin := fakeBinary(t, reports)
 	sum := sha256.Sum256(bin)
 	hash := hex.EncodeToString(sum[:])
 	if f.badSum {
@@ -71,7 +71,7 @@ func (f *fakeRelease) start(t *testing.T) {
 	})
 	publish := func(v string, bin []byte, hash string) {
 		dl := "/download/v" + v + "/"
-		sums := []byte(fmt.Sprintf("%s  merlin-other-arch\n%s  merlin-%s\n", strings.Repeat("1", 64), hash, target))
+		sums := []byte(fmt.Sprintf("%s  merlin-other-arch\n%s  %s\n", strings.Repeat("1", 64), hash, assetName(target)))
 		mux.HandleFunc(dl+"SHA256SUMS", func(w http.ResponseWriter, r *http.Request) {
 			f.probes++
 			w.Write(sums)
@@ -91,14 +91,14 @@ func (f *fakeRelease) start(t *testing.T) {
 				w.Write(release.Sign(sums, priv))
 			}
 		})
-		mux.HandleFunc(dl+"merlin-"+target, func(w http.ResponseWriter, r *http.Request) {
+		mux.HandleFunc(dl+assetName(target), func(w http.ResponseWriter, r *http.Request) {
 			f.downloads++
 			w.Write(bin)
 		})
 	}
 	publish(f.latest, bin, hash)
 	for _, v := range f.extra {
-		b := []byte("#!/bin/sh\necho merlin " + v + "\n")
+		b := fakeBinary(t, v)
 		sum := sha256.Sum256(b)
 		publish(v, b, hex.EncodeToString(sum[:]))
 	}
@@ -107,26 +107,30 @@ func (f *fakeRelease) start(t *testing.T) {
 	setVar(t, &releasesURL, srv.URL)
 }
 
-// installed puts a fake current binary at <dir>/bin/merlin, reached through a symlink
-// the way a Homebrew-style install would be, and points executablePath at the link.
+// installed puts a fake current binary at <dir>/bin/merlin (merlin.exe on Windows), reached
+// through a symlink the way a Homebrew-style install would be (where symlinks can be made),
+// and points executablePath at the link. It also lets the test's serve upgrade and restart
+// itself, which is what merlin does everywhere but on Windows; a test of the Windows
+// behaviour calls asWindows afterwards.
 func installed(t *testing.T, current string) string {
 	t.Helper()
-	skipWindows(t, "upgrade installs over a shell-script stand-in reached through a symlink: merlin-dsj.9")
 	dir, err := filepath.EvalSymlinks(t.TempDir()) // macOS: /var is /private/var
 	if err != nil {
 		t.Fatal(err)
 	}
-	real := filepath.Join(dir, "bin", "merlin")
+	real := filepath.Join(dir, "bin", "merlin"+exeSuffix())
 	if err := os.MkdirAll(filepath.Dir(real), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(real, []byte("#!/bin/sh\necho merlin "+current+"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	link := filepath.Join(dir, "merlin")
+	writeFake(t, real, current)
+	link := filepath.Join(dir, "merlin"+exeSuffix())
 	if err := os.Symlink(real, link); err != nil {
-		t.Fatal(err)
+		if runtime.GOOS != "windows" { // making a symlink there needs a privilege a runner may lack
+			t.Fatal(err)
+		}
+		link = real
 	}
+	setVar(t, &selfRestarts, func() bool { return true })
 	t.Cleanup(prefetches.Wait) // background downloads end before the directory goes
 	setVar(t, &version, current)
 	setVar(t, &executablePath, func() (string, error) { return link, nil })
@@ -142,13 +146,37 @@ func setVar[T any](t *testing.T, p *T, v T) {
 	t.Cleanup(func() { *p = old })
 }
 
+// contents is a file's text; for a fake binary, the line it prints for `version`.
 func contents(t *testing.T, p string) string {
 	t.Helper()
 	b, err := os.ReadFile(p)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if spec, ok := fakeSpec(b); ok {
+		return "merlin " + spec + "\n"
+	}
 	return string(b)
+}
+
+// skipUnwritable skips a test that makes a directory read-only and expects writes to fail.
+func skipUnwritable(t *testing.T) {
+	t.Helper()
+	if os.Geteuid() == 0 {
+		t.Skip("root can write anywhere")
+	}
+	skipWindows(t, "a read-only directory (chmod) does not stop a write on Windows; the hint it triggers is tested through hostOS")
+}
+
+// asWindows makes the code under test behave as on Windows: the release target, the swap, the
+// hints, and a serve that neither upgrades nor restarts itself. Call it after installed(t, ...).
+// The files of the test stay those of the real OS, so on macOS and Linux this exercises the
+// Windows logic only as far as it does not need Windows to run.
+func asWindows(t *testing.T) {
+	t.Helper()
+	setVar(t, &hostOS, "windows")
+	setVar(t, &selfRestarts, func() bool { return false })
+	setVar(t, &renameDelay, 0)
 }
 
 // leftovers lists staged files the upgrade did not clean up.

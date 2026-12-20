@@ -414,7 +414,8 @@ type Hello struct {
 // UpdateEvent is the data of an update event: a newer release than the daemon's own exists
 // and is not installed. An empty Version means there is nothing to report (any more).
 // State is one of "available", "downloading", "ready" (downloaded and checked, installing is
-// instant), "installing" and "blocked"; it is empty when Version is. Reason says why it is
+// instant), "installing", "blocked" and "manual" (this daemon cannot install by itself, as on
+// Windows: Reason says what to run); it is empty when Version is. Reason says why it is
 // blocked, and, for "available", why the last download failed.
 type UpdateEvent struct {
 	Version string `json:"version"`
