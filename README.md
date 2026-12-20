@@ -16,9 +16,22 @@ curl -fsSL https://merlin.dev/install.sh | bash
 This downloads the binary for your OS and architecture from the latest
 [release](https://github.com/terek/merlin/releases/latest), checks its SHA-256 and installs
 it as `merlin` in `/usr/local/bin` (if writable) or `~/.local/bin`. It starts nothing and does
-not touch `~/.claude`. macOS and Linux, arm64 and x64; Windows is not supported.
+not touch `~/.claude`. macOS and Linux, arm64 and x64.
 
 `MERLIN_VERSION=0.2.0` pins a version and `MERLIN_INSTALL_DIR=<dir>` chooses the directory.
+
+### Windows
+
+```powershell
+irm https://merlin.dev/install.ps1 | iex
+```
+
+Works in Windows PowerShell 5.1 and PowerShell 7, on x64 and arm64, without administrator
+rights. It checks the SHA-256 the same way, installs `merlin.exe` in
+`%LOCALAPPDATA%\Programs\merlin` and adds that folder to your user `PATH`; open a new terminal
+to use it. The same `MERLIN_VERSION` and `MERLIN_INSTALL_DIR` apply. The files are not
+code-signed, so Windows may warn when you first run `merlin.exe`. `merlin upgrade` works, but
+Merlin does not upgrade itself on Windows yet. In WSL, use the Linux installer inside WSL.
 
 ## First run
 
