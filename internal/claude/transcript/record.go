@@ -23,6 +23,7 @@ const (
 	TypeRelocated      = "relocated"
 	TypeForkContextRef = "fork-context-ref"
 	TypePRLink         = "pr-link"
+	TypeDerivedFrom    = "derived-from"
 	TypeSessionOwner   = "session-owner"
 )
 
@@ -52,7 +53,7 @@ func IsKnownType(t string) bool {
 	switch t {
 	case TypeUser, TypeAssistant, TypeSystem, TypeAttachment, TypeProgress, TypeAITitle,
 		TypeCustomTitle, TypeAgentName, TypeLastPrompt, TypeCostState, TypeRelocated,
-		TypeForkContextRef, TypePRLink, TypeSessionOwner:
+		TypeForkContextRef, TypePRLink, TypeSessionOwner, TypeDerivedFrom:
 		return true
 	}
 	return knownIgnored[t] || knownOpaque[t] || strings.HasPrefix(t, "file-history-") || strings.HasPrefix(t, "artifact-")

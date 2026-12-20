@@ -92,7 +92,8 @@ type FileResult struct {
 	SessionIDs []string
 	// AgentIDs are the unique envelope agentId values (one in an agent file).
 	AgentIDs []string
-	// ForkedFrom is the first forkedFrom marker seen (explicit fork), else nil.
+	// ForkedFrom is the first forkedFrom marker seen (explicit fork), else the source a
+	// derived-from record names with via "fork" (no MessageUUID), else nil.
 	ForkedFrom *model.ForkRef
 	// InheritedFrom lists the unique session_id values that differ from the record's
 	// sessionId: records copied from those sessions. First-appearance order.

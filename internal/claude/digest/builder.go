@@ -144,6 +144,7 @@ type Builder struct {
 	recaps       []model.Recap
 	forkRefs     []ForkContextRef
 	forkedFrom   *model.ForkRef
+	derivedFork  *model.ForkRef // from a derived-from record; used when no record carries forkedFrom
 	aiTitle      string
 	customTitle  string
 	agentName    string
@@ -309,6 +310,17 @@ func (b *Builder) Apply(r *transcript.Record) {
 	case transcript.TypePRLink:
 		if l, ok := r.PRLink(); ok {
 			b.prs = append(b.prs, model.PRLink{At: ts, Number: l.Number, URL: l.URL, Repository: l.Repository})
+		}
+	case transcript.TypeDerivedFrom:
+		// Only via "fork" is known to mean a fork; the other values name the session itself
+		// or are unverified (format notes 9).
+		if b.derivedFork == nil {
+			for _, e := range r.DerivedFrom() {
+				if e.Via == "fork" && e.Type == "claude_code_session" && e.ID != "" && e.ID != r.SessionID {
+					b.derivedFork = &model.ForkRef{SessionID: e.ID}
+					break
+				}
+			}
 		}
 	case transcript.TypeForkContextRef:
 		if f, ok := r.ForkContextRef(); ok {

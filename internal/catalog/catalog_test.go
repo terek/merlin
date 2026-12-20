@@ -234,6 +234,24 @@ func TestOwnershipRules(t *testing.T) {
 			t.Errorf("link = %+v cost = %+v", ch.Parent, ch.Cost)
 		}
 	})
+	t.Run("a fork marker without a message uuid makes a fork, also when the parent stopped at the copy point", func(t *testing.T) {
+		parent := syn("claude", "parent", "/p", 1, 9, tu, msg("m"))
+		child := syn("claude", "child", "/p", 5, 12, tu, msg("m"), msg("m2"))
+		child.Lineage.ForkedFrom = &model.ForkRef{SessionID: "parent"}
+		c := New()
+		c.Upsert(child)
+		c.Upsert(parent)
+		ch, _ := c.Session(key("child"))
+		if ch.Parent == nil || ch.Parent.Parent != key("parent") || ch.Parent.Kind != LinkFork || !ch.Parent.Explicit ||
+			ch.Parent.SharedMessages != 1 {
+			t.Errorf("link = %+v", ch.Parent)
+		}
+		child.Lineage.ForkedFrom = nil
+		c.Upsert(child)
+		if ch, _ := c.Session(key("child")); ch.Parent == nil || ch.Parent.Kind != LinkContinuation || ch.Parent.Explicit {
+			t.Errorf("without the marker: link = %+v", ch.Parent)
+		}
+	})
 	t.Run("cyclic markers fall back to the order and still form a tree", func(t *testing.T) {
 		x := syn("claude", "x", "/p", 1, 9, tu, msg("m"))
 		y := syn("claude", "y", "/p", 2, 9, tu, msg("m"))

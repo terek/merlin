@@ -473,6 +473,7 @@ transcript ($0.30 median here).
 | `system/agents_killed`, `system/api_error`, `system/model_refusal_fallback` | events |
 | `queue-operation`, `mode`, `permission-mode`, `atis-latch`, `bridge-session`, `file-history-*`, `frame-link`, `artifact-*`, `agent-setting`, `agent-color` | ignore |
 | `pr-link` `{sessionId, prNumber, prUrl, prRepository, timestamp}` | a PR the session created or linked (2.1.280 on; main transcripts). Several per session, possibly the same PR again: the digest's `prs` keeps each once |
+| `derived-from` `{v, sessionId, sessions[]: {type, id, via}}` | says which other session this one comes from (2.1.353 on). No `uuid` or timestamp; written near the top, often several times, identical. `via: "fork"` with another session's `id` is a fork: see §9. Other `via` values are ignored |
 | `api-request`, `api-request-blob`, `api-request-shape` | the requests Claude Code sent (2.1.300 on; main and sub-agent files). Recognised but never decoded past `type`, see below |
 
 **`api-request*` records** (2.1.300 on) carry no usage and no cost; none of them changes a
@@ -634,7 +635,7 @@ Nine pairs of main sessions share history:
 
 | marker on the copied records | pairs | notes |
 |---|---|---|
-| `forkedFrom: {sessionId, messageUuid}` | 2 | explicit fork (CC 2.1.116); the parent kept going afterwards |
+| `forkedFrom: {sessionId, messageUuid}` | 2 | explicit fork (CC 2.1.116); the parent kept going afterwards. CC 2.1.353 writes a `derived-from` record instead, see below |
 | `session_id` ≠ `sessionId` | 1 | continued as a background session, starting from a compaction summary |
 | none | 6 | 4 mix `cli` and `sdk-cli` records in the copy; 1 moved to background with the parent stopping; 1 old unmarked fork whose parent kept going |
 
@@ -653,6 +654,22 @@ Nine pairs of main sessions share history:
   these pairs (after a compaction only the tail is carried over).
 - Because some sessions mix entrypoints, "scripted" must mean *every* record is
   `sdk-cli`, not just the first one.
+
+**`derived-from` records** (2.1.353 on). Claude Code 2.1.353 no longer puts `forkedFrom` on
+the copied records of a fork. It writes `{"type":"derived-from","v":1,"sessionId":<this
+session>,"sessions":[{"type":"claude_code_session","id":<source session>,"via":"fork"}]}`
+near the top of the file instead, with no `uuid` or timestamp, and often more than once.
+
+- `via: "fork"` is verified: `id` is the session the file was forked from. The digest reads
+  it as `forkedFrom`, with no message uuid (the record does not give one). A `forkedFrom`
+  on a copied record wins, wherever it is in the file. An entry that names the session
+  itself sets nothing.
+- Other values are only observed, and the digest ignores them: `compact` and `resume`
+  (`id` is the session itself), `launch` (another session; the entry has an extra `started`)
+  and `background` (another session). `sessions` can hold more than one entry; the first
+  `fork` entry counts.
+- Because the marker is explicit, a fork whose source did not go on after the copy point
+  is shown as a fork, not as a continuation.
 
 ### Fork subagents
 

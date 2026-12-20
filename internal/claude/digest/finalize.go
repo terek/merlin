@@ -56,9 +56,9 @@ func (b *Builder) Result() *FileResult {
 	for id, owners := range b.owners {
 		res.Owners[id] = slices.Clone(owners)
 	}
-	if b.forkedFrom != nil {
-		f := *b.forkedFrom
-		res.ForkedFrom = &f
+	if f := pickFork(b.forkedFrom, b.derivedFork); f != nil {
+		c := *f
+		res.ForkedFrom = &c
 	}
 	res.Diagnostics.BadLines = b.badLines
 	if len(b.unknown) > 0 {
@@ -345,4 +345,13 @@ func msgWork(m *msgState) []model.WorkDir {
 		w.add(c)
 	}
 	return w.list()
+}
+
+// pickFork picks the fork marker: one a copied record carries wins over the derived-from
+// record, whichever came first in the file.
+func pickFork(explicit, derived *model.ForkRef) *model.ForkRef {
+	if explicit != nil {
+		return explicit
+	}
+	return derived
 }

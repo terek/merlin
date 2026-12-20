@@ -125,6 +125,41 @@ func (r *Record) PRLink() (PRLink, bool) {
 	return v, true
 }
 
+// DerivedFromEntry is one session a derived-from record names.
+type DerivedFromEntry struct {
+	Type string
+	ID   string
+	Via  string
+}
+
+// DerivedFrom returns the entries of a derived-from record, in order. Entries that are not
+// objects, or whose type, id or via is not a string, are skipped; a record without a
+// usable sessions array gives none.
+func (r *Record) DerivedFrom() []DerivedFromEntry {
+	if r.Type != TypeDerivedFrom {
+		return nil
+	}
+	var v struct {
+		Sessions []json.RawMessage `json:"sessions"`
+	}
+	if !r.decode(&v) {
+		return nil
+	}
+	var out []DerivedFromEntry
+	for _, raw := range v.Sessions {
+		var e struct {
+			Type string `json:"type"`
+			ID   string `json:"id"`
+			Via  string `json:"via"`
+		}
+		if json.Unmarshal(raw, &e) != nil {
+			continue
+		}
+		out = append(out, DerivedFromEntry{Type: e.Type, ID: e.ID, Via: e.Via})
+	}
+	return out
+}
+
 // AwaySummary returns the recap text of a system/away_summary record.
 func (r *Record) AwaySummary() (text string, ok bool) {
 	if r.Type != TypeSystem || r.Subtype != SubtypeAwaySummary {
