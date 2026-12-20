@@ -16,7 +16,7 @@ import (
 
 // ParserVersion identifies the output of this package. Bump it whenever a change would
 // change a digest built from the same files.
-const ParserVersion = 15
+const ParserVersion = 16
 
 // Pricer prices one API call; *pricing.Table satisfies it. ok is false for a model with no
 // price.
@@ -36,16 +36,25 @@ func buildSession(src source, pricer Pricer) (*model.SessionDigest, error) {
 		ProjectKey:    src.ProjectKey,
 	}
 	var threads []*thread
+	paths := map[string][]string{}
+	var order []string
 	for _, f := range src.Files {
-		t, err := readThread(f.Path, limit{})
+		if len(paths[f.Thread]) == 0 {
+			order = append(order, f.Thread)
+		}
+		paths[f.Thread] = append(paths[f.Thread], f.Path)
+	}
+	for _, id := range order {
+		t, err := readThreads(paths[id])
 		if err != nil {
 			return nil, err
 		}
 		if t.Meta.ID == "" {
-			t.Meta.ID = f.Thread
+			t.Meta.ID = id
 		}
 		threads = append(threads, t)
 	}
+
 	b := newBuilder(d, threads, pricer)
 	b.forkSession = src.ForkSession
 	b.missing = src.Missing
@@ -122,11 +131,20 @@ func (b *builder) inherit(src source) error {
 	var chain []*thread
 	hb := b.root.Meta.HistoryBase
 	for n := 0; hb != nil && n < 8; n++ {
-		path := src.Bases[hb.ThreadID]
-		if path == "" {
+		paths := src.Bases[hb.ThreadID]
+		if len(paths) == 0 {
 			break
 		}
-		t, err := readThread(path, limit{bytes: hb.EndByteOffset, ordinal: hb.EndOrdinalExclusive})
+		lim := limit{bytes: hb.EndByteOffset, ordinal: hb.EndOrdinalExclusive}
+		if len(paths) > 1 && lim.ordinal > 0 {
+			// The byte offset is relative to one file, so it cannot bound a set
+			// of segments. Ordinals identify the prefix across all of them.
+			lim.firstBytes = lim.bytes
+			lim.bytes = 0
+		} else {
+			paths = paths[:1]
+		}
+		t, err := readRollouts(paths, lim)
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
 				break

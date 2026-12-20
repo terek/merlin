@@ -3,6 +3,7 @@ package codex
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -239,8 +240,9 @@ type thread struct {
 // limit bounds how much of a file is read: for a fork's inherited history, the part of
 // the parent's file before the fork point.
 type limit struct {
-	bytes   int64 // 0 = no limit
-	ordinal int64 // records with this ordinal or later are not read; 0 = no limit
+	bytes      int64 // 0 = no limit
+	firstBytes int64 // byte-bounded unnumbered prefix of first segment, when split
+	ordinal    int64 // records with this ordinal or later are not read; 0 = no limit
 }
 
 // readMeta reads the session_meta of a rollout: its first line.
@@ -293,45 +295,82 @@ func readLine(r *bufio.Reader) ([]byte, error) {
 
 var errLongLine = errors.New("line too long")
 
-// readThread reduces one rollout file.
-func readThread(path string, lim limit) (*thread, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	var src io.Reader = f
-	if lim.bytes > 0 {
-		src = io.LimitReader(f, lim.bytes)
-	}
-	t := &thread{Path: path, Unknown: map[string]int64{}}
+// readThreads reduces the path-sorted segments of one logical thread. Identical
+// lines copied from earlier segments are applied only once.
+func readThreads(paths []string) (*thread, error) {
+	return readRollouts(paths, limit{})
+}
+
+func readRollouts(paths []string, lim limit) (*thread, error) {
+	t := &thread{Path: paths[0], Unknown: map[string]int64{}}
 	p := newParser(t)
-	r := bufio.NewReaderSize(src, 256<<10)
-	for {
-		line, err := readLine(r)
-		if errors.Is(err, errLongLine) {
-			t.BadLines++
-			continue
-		}
+	seen := map[[32]byte]bool{}
+	for segmentIndex, path := range paths {
+		f, err := os.Open(path)
 		if err != nil {
-			if errors.Is(err, io.EOF) {
-				break // a partial last line is still being written
+			return nil, err
+		}
+		var src io.Reader = f
+		if lim.bytes > 0 {
+			src = io.LimitReader(f, lim.bytes)
+		}
+		r := bufio.NewReaderSize(src, 256<<10)
+		current := map[[32]byte]bool{}
+		var consumed int64
+		knownOffset := true
+		for {
+			line, err := readLine(r)
+			if errors.Is(err, errLongLine) {
+				knownOffset = false
+				t.BadLines++
+				continue
 			}
-			return nil, fmt.Errorf("codex: reading %s: %w", path, err)
+			if err != nil {
+				if errors.Is(err, io.EOF) {
+					break
+				}
+				f.Close()
+				return nil, fmt.Errorf("codex: reading %s: %w", path, err)
+			}
+			consumed += int64(len(line)) + 1 // readLine removes the newline
+			if len(bytes.TrimSpace(line)) == 0 {
+				continue
+			}
+			duplicate := false
+			if len(paths) > 1 {
+				key := sha256.Sum256(line)
+				duplicate = seen[key]
+				current[key] = true
+			}
+			var env envelope
+			if json.Unmarshal(line, &env) != nil {
+				if !duplicate {
+					t.BadLines++
+				}
+				continue
+			}
+			if lim.ordinal > 0 {
+				if env.Ordinal != nil && *env.Ordinal >= lim.ordinal {
+					t.Truncated = true
+					break
+				}
+				// Only the byte-bounded prefix of the first file can place an
+				// unnumbered record before the fork; metadata identifies the thread.
+				if len(paths) > 1 && env.Ordinal == nil && env.Type != "session_meta" &&
+					!(segmentIndex == 0 && knownOffset && lim.firstBytes > 0 && consumed <= lim.firstBytes) {
+					continue
+				}
+			}
+			if duplicate {
+				p.replayState(env)
+			} else {
+				p.apply(env)
+			}
 		}
-		if len(bytes.TrimSpace(line)) == 0 {
-			continue
+		f.Close()
+		for key := range current {
+			seen[key] = true
 		}
-		var env envelope
-		if json.Unmarshal(line, &env) != nil {
-			t.BadLines++
-			continue
-		}
-		if lim.ordinal > 0 && env.Ordinal != nil && *env.Ordinal >= lim.ordinal {
-			t.Truncated = true
-			break
-		}
-		p.apply(env)
 	}
 	if lim.bytes > 0 {
 		t.Truncated = true
@@ -342,6 +381,75 @@ func readThread(path string, lim limit) (*thread, error) {
 		t.Usage[i].Account = account
 	}
 	return t, nil
+}
+
+// turnContext updates the parser context; only new records update the digest.
+func (p *parser) turnContext(raw json.RawMessage, update bool) {
+	var c struct {
+		TurnID string `json:"turn_id"`
+		Model  string `json:"model"`
+		Effort string `json:"effort"`
+		Cwd    string `json:"cwd"`
+		Mode   struct {
+			Settings struct {
+				Effort string `json:"reasoning_effort"`
+			} `json:"settings"`
+		} `json:"collaboration_mode"`
+	}
+	if json.Unmarshal(raw, &c) != nil {
+		p.t.BadLines++
+		return
+	}
+	effort := c.Effort
+	if effort == "" {
+		effort = c.Mode.Settings.Effort
+	}
+	if c.Model != "" {
+		p.model = c.Model
+	}
+	p.effort = effort
+	if !update {
+		return
+	}
+	p.addCwd(c.Cwd)
+	if i, ok := p.byID[c.TurnID]; ok {
+		tr := &p.t.Turns[i]
+		tr.Model, tr.Effort, tr.Cwd = c.Model, effort, c.Cwd
+	}
+}
+
+// replayState restores the parser context of copied history without emitting it again.
+func (p *parser) replayState(env envelope) {
+	if env.Ordinal != nil && *env.Ordinal < p.skipTo {
+		return
+	}
+	switch env.Type {
+	case "turn_context":
+		p.turnContext(env.Payload, false)
+	case "event_msg":
+		var e struct {
+			Type   string `json:"type"`
+			TurnID string `json:"turn_id"`
+			Attr   struct {
+				ParentTurnID string `json:"parent_turn_id"`
+			} `json:"turn_attribution"`
+		}
+		if json.Unmarshal(env.Payload, &e) != nil {
+			return
+		}
+		switch e.Type {
+		case "task_started":
+			id := e.TurnID
+			if p.t.Source.Kind == sourceRoot && e.Attr.ParentTurnID != "" {
+				id = e.Attr.ParentTurnID
+			}
+			if i, ok := p.byID[id]; ok {
+				p.cur = i
+			}
+		case "thread_settings_applied":
+			p.event(env.Payload, time.Time{})
+		}
+	}
 }
 
 // parser holds the state of one pass over a rollout.
@@ -365,7 +473,8 @@ type parser struct {
 	// a review and the turn that runs it.
 	review bool
 	// changed holds the records whose file changes were counted, by form and id.
-	changed map[string]bool
+	changed   map[string]bool
+	responses map[string]bool
 	// execs and stdins are the exec_command and write_stdin calls waiting for their output;
 	// jobAt maps the session id of a process still running to its place in thread.Jobs.
 	execs  map[string]execCall
@@ -458,34 +567,7 @@ func (p *parser) apply(env envelope) {
 	case "response_item":
 		p.responseItem(env.Payload, at)
 	case "turn_context":
-		var c struct {
-			TurnID string `json:"turn_id"`
-			Model  string `json:"model"`
-			Effort string `json:"effort"`
-			Cwd    string `json:"cwd"`
-			Mode   struct {
-				Settings struct {
-					Effort string `json:"reasoning_effort"`
-				} `json:"settings"`
-			} `json:"collaboration_mode"`
-		}
-		if json.Unmarshal(env.Payload, &c) != nil {
-			t.BadLines++
-			return
-		}
-		effort := c.Effort
-		if effort == "" {
-			effort = c.Mode.Settings.Effort
-		}
-		if c.Model != "" {
-			p.model = c.Model
-		}
-		p.effort = effort
-		p.addCwd(c.Cwd)
-		if i, ok := p.byID[c.TurnID]; ok {
-			tr := &t.Turns[i]
-			tr.Model, tr.Effort, tr.Cwd = c.Model, effort, c.Cwd
-		}
+		p.turnContext(env.Payload, true)
 	case "token_usage_record":
 		var u struct {
 			ResponseID string `json:"response_id"`
@@ -496,6 +578,13 @@ func (p *parser) apply(env envelope) {
 			t.BadLines++
 			return
 		}
+		if p.responses == nil {
+			p.responses = map[string]bool{}
+		}
+		if p.responses[u.ResponseID] {
+			return
+		}
+		p.responses[u.ResponseID] = true
 		turn := p.cur
 		if i, ok := p.byID[u.TurnID]; ok {
 			turn = i
