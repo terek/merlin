@@ -225,6 +225,7 @@ function TurnReadout({
           <div className="flex items-center gap-1.5 overflow-hidden whitespace-nowrap">
             <KindIcon agent={u.agent} color={kindColor(u.agent)} />
             <span className="font-medium">{agentLabel(u.agent)}</span>
+            {u.agent.nickname && <span className="text-muted">· {u.agent.nickname}</span>}
             {u.of > 1 && (
               <span className="text-muted">
                 {u.ordinal} of {u.of}

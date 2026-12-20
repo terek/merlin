@@ -664,6 +664,42 @@ describe('agent turns', () => {
   })
 })
 
+describe('two agents with the same name', () => {
+  // Codex names an agent by its task, so two agents under different parents can share a name. A
+  // report that names its sender by id belongs to that agent alone; the name only serves a report
+  // that has no id.
+  const peer = (index: number, min: number, from: string, agentId?: string) =>
+    turn(index, min, min + 1, {
+      origin: 'peer',
+      userText: '',
+      inbox: [{ at: at(min), kind: 'task', from, agentId, status: 'completed', summary: 'done' }],
+    })
+  const agents = [
+    agent('a1', { name: 'check_links', spawnTurn: 0, startedAt: at(1), endedAt: at(3) }),
+    agent('a2', { name: 'check_links', spawnTurn: 0, startedAt: at(1), endedAt: at(8) }),
+  ]
+  const messages = [
+    msg(0, { output: 10 }),
+    msg(2, { output: 10 }, { agentId: 'a1' }),
+    msg(7, { output: 10 }, { agentId: 'a2' }),
+  ]
+  const build = (...extra: Turn[]) => {
+    const m = buildSpend(detail([turn(0, 0, 1), ...extra], messages, agents))
+    const reports = (id: string) => m.units.find((u) => u.agent.id === id)?.reports
+    return { a1: reports('a1'), a2: reports('a2') }
+  }
+
+  test('a report that carries the sender id counts for that agent only', () => {
+    const r = build(peer(1, 9, 'check_links', 'a2'))
+    // a1 returned when it ended (turn 0); the report in turn 1 is a2's
+    expect(r).toEqual({ a1: [0], a2: [1] })
+  })
+
+  test('a report without an id is matched by name', () => {
+    expect(build(peer(1, 9, 'check_links'))).toEqual({ a1: [1], a2: [1] })
+  })
+})
+
 describe('an agent that reported more than once', () => {
   // a background agent launched in turn 0 finishes three times (woken again after it reported): each
   // report starts a turn of the main agent

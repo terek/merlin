@@ -389,6 +389,7 @@ type Agent struct {
 	ID          string    `json:"id"`
 	Kind        AgentKind `json:"kind"`
 	Name        string    `json:"name,omitempty"`
+	Nickname    string    `json:"nickname,omitempty"` // the harness's cosmetic name for an agent that is named by its task (Codex)
 	AgentType   string    `json:"agentType,omitempty"`
 	Description string    `json:"description,omitempty"`
 	Model       string    `json:"model,omitempty"`

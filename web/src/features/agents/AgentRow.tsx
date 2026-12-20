@@ -182,6 +182,11 @@ export function AgentRow({
         <span className="flex items-center gap-1.5">
           <KindIcon agent={a} />
           <span className="min-w-0 truncate font-medium">{agentLabel(a)}</span>
+          {a.nickname && (
+            <span className="max-w-[30%] shrink-0 truncate font-normal text-muted" title="nickname">
+              · {a.nickname}
+            </span>
+          )}
           {a.background && <Badge title="ran in the background">bg</Badge>}
           {row.node.orphan && (
             <Badge tone="warn" title="Its parent is not in this session's agent list; shown under the main agent">

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -334,7 +335,7 @@ func TestBuildTree(t *testing.T) {
 		ag[a.ID] = a
 	}
 	a, b, v := ag["A"], ag["B"], ag["V"]
-	if a.Kind != model.AgentSubagent || a.Depth != 1 || a.ParentAgentID != nil || a.Name != "Ada" || a.Description != "worker" ||
+	if a.Kind != model.AgentSubagent || a.Depth != 1 || a.ParentAgentID != nil || a.Name != "worker" || a.Nickname != "Ada" || a.Description != "" ||
 		a.Model != "m2" || a.Prompt != "Do part one." || a.Status != model.StatusCompleted || !a.Addressable || a.InheritsContext ||
 		a.SpawnToolUseID == "" || a.SpawnTurn == nil || *a.SpawnTurn != 0 || a.FinalText != "Part two done." || a.Linkage != model.LinkMeta {
 		t.Errorf("A = %+v", a)
@@ -629,7 +630,100 @@ func TestEncryptedAgentMessages(t *testing.T) {
 		got = append(got, q.Inbox...)
 	}
 	got = append(got, d.Turns[0].Inbox...)
-	if len(got) != 1 || got[0].Text != "" || !got[0].Encrypted || got[0].From != "Ada" || got[0].Kind != model.InboxMessageKind {
+	if len(got) != 1 || got[0].Text != "" || !got[0].Encrypted || got[0].From != "worker" || got[0].Kind != model.InboxMessageKind {
 		t.Errorf("root received %+v", got)
+	}
+}
+
+// ---- agent names ----------------------------------------------------------------------------
+
+// TestAgentNamesFromPaths reads the synthetic CODEX_HOME in testdata/agentnames: Codex 0.169 names
+// a subagent by the last element of its agent path (the spawn_agent task name), and the
+// nickname is cosmetic. One agent has no path, as under older Codex: its nickname is its name.
+func TestAgentNamesFromPaths(t *testing.T) {
+	const R, S, D, L, O = "0198f3a0-0001-7000-8000-000000000001", "0198f3a0-0002-7000-8000-000000000002",
+		"0198f3a0-0003-7000-8000-000000000003", "0198f3a0-0004-7000-8000-000000000004", "0198f3a0-0005-7000-8000-000000000005"
+	home, err := filepath.Abs("testdata/agentnames")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := build(t, home, R)
+	if len(d.Agents) != 4 {
+		t.Fatalf("agents = %d, want 4", len(d.Agents))
+	}
+	ag := map[string]model.Agent{}
+	for _, a := range d.Agents {
+		ag[a.ID] = a
+	}
+	parent := func(a model.Agent) string {
+		if a.ParentAgentID == nil {
+			return ""
+		}
+		return *a.ParentAgentID
+	}
+	for _, c := range []struct {
+		id, name, nick, parent, spawn string
+		depth                         int
+	}{
+		{S, "survey_docs", "Hopper", "", "call_spawn_survey", 1},
+		{D, "draft_plan", "Noether", "", "call_spawn_plan", 1},
+		{L, "check_links", "Turing", D, "call_spawn_links", 2},
+		{O, "Curie", "", "", "", 1}, // no agent_path: the nickname is the name, and the spawn call has no task name to match
+	} {
+		a := ag[c.id]
+		if a.Kind != model.AgentSubagent || a.Name != c.name || a.Nickname != c.nick || a.Description != "" || parent(a) != c.parent ||
+			a.Depth != c.depth || a.SpawnToolUseID != c.spawn || !a.Addressable {
+			t.Errorf("agent %s = kind %s name %q nickname %q description %q parent %q depth %d spawn %q", c.id[len(c.id)-2:],
+				a.Kind, a.Name, a.Nickname, a.Description, parent(a), a.Depth, a.SpawnToolUseID)
+		}
+	}
+	// The spawn prompts went to the right agents.
+	if p := ag[S].Prompt; !strings.HasPrefix(p, "Read everything under docs/") {
+		t.Errorf("survey_docs prompt = %q", p)
+	}
+	if p := ag[L].Prompt; !strings.HasPrefix(p, "Check that every link") {
+		t.Errorf("check_links prompt = %q", p)
+	}
+
+	// Who received what, from whom: the sender is named as the agent is.
+	got := map[string][]string{} // receiver id -> "from/agentId/kind"
+	collect := func(to string, in []model.InboxMessage) {
+		for _, m := range in {
+			got[to] = append(got[to], m.From+"/"+m.AgentID+"/"+string(m.Kind))
+		}
+	}
+	for _, tr := range d.Turns {
+		collect(R, tr.Inbox)
+		for _, q := range tr.Queued {
+			collect(R, q.Inbox)
+		}
+	}
+	for _, a := range d.Agents {
+		for _, tr := range a.Turns {
+			collect(a.ID, tr.Inbox)
+			for _, q := range tr.Queued {
+				collect(a.ID, q.Inbox)
+			}
+		}
+	}
+	want := map[string][]string{
+		R: {"survey_docs/" + S + "/task", "Curie/" + O + "/message", "draft_plan/" + D + "/task"},
+		S: {"draft_plan/" + D + "/message"},
+		D: {"check_links/" + L + "/task"},
+		O: {"//message"}, // the root's message to "Curie": the root has no name
+	}
+	for id, w := range want {
+		g := append([]string(nil), got[id]...)
+		sort.Strings(g)
+		w = append([]string(nil), w...)
+		sort.Strings(w)
+		if !reflect.DeepEqual(g, w) {
+			t.Errorf("inbox of %s = %v, want %v", id[len(id)-2:], g, w)
+		}
+	}
+	for _, id := range []string{L} {
+		if len(got[id]) != 0 {
+			t.Errorf("inbox of %s = %v, want none", id[len(id)-2:], got[id])
+		}
 	}
 }

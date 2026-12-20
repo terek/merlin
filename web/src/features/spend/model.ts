@@ -460,6 +460,8 @@ export interface Unit {
   asked: string
   /** Who sent the later message, when known. */
   from?: string
+  /** The id of the agent that sent it, when the API resolved the sender (names can repeat under different parents). */
+  fromId?: string
   /** Nobody sent it: a notification from the agent's own background work woke it after it reported. */
   woken: boolean
   bucket: Bucket
@@ -689,7 +691,7 @@ export function parentOwnerOf(o: Agent, byId: ReadonlyMap<string, Agent>): Agent
   return q === o ? undefined : q
 }
 
-function mkUnit(a: Agent, k: number, startMs: number, asked: string, from?: string): Unit {
+function mkUnit(a: Agent, k: number, startMs: number, asked: string, from?: string, fromId?: string): Unit {
   return {
     id: `${a.id}#${k}`,
     agent: a,
@@ -703,6 +705,7 @@ function mkUnit(a: Agent, k: number, startMs: number, asked: string, from?: stri
     endMs: startMs,
     asked,
     from,
+    fromId,
     woken: false,
     bucket: newBucket(),
     nestedUSD: 0,
@@ -840,7 +843,14 @@ export function buildSpend(detail: SessionDetail): SpendModel {
           const start = ms(t.startedAt)
           const asked =
             t.prompt || (t.promptEncrypted ? ENCRYPTED : (t.inbox ?? []).map(inboxBody).filter(Boolean).join('\n'))
-          const u = mkUnit(a, k, Number.isFinite(start) ? start : bornAt(a, Number.NaN), asked, t.inbox?.[0]?.from)
+          const u = mkUnit(
+            a,
+            k,
+            Number.isFinite(start) ? start : bornAt(a, Number.NaN),
+            asked,
+            t.inbox?.[0]?.from,
+            t.inbox?.[0]?.agentId,
+          )
           u.root = t.rootTurn
           u.woken = k > 0 && t.origin === 'task-notification'
           return u
@@ -851,10 +861,13 @@ export function buildSpend(detail: SessionDetail): SpendModel {
     const inbox: InboxMessage[] = fromMessages
       ? [...(a.inbox ?? [])].filter((x) => Number.isFinite(ms(x.at))).sort((x, y) => ms(x.at) - ms(y.at))
       : []
-    const mk = (k: number, startMs: number, asked: string, from?: string) => mkUnit(a, k, startMs, asked, from)
+    const mk = (k: number, startMs: number, asked: string, from?: string, fromId?: string) =>
+      mkUnit(a, k, startMs, asked, from, fromId)
     unitsOf.set(a.id, [
       mk(0, bornAt(a, Number.NaN), a.prompt || (a.promptEncrypted ? ENCRYPTED : '')),
-      ...inbox.map((x, k) => mk(k + 1, ms(x.at), x.text || x.summary || (x.encrypted ? ENCRYPTED : ''), x.from)),
+      ...inbox.map((x, k) =>
+        mk(k + 1, ms(x.at), x.text || x.summary || (x.encrypted ? ENCRYPTED : ''), x.from, x.agentId),
+      ),
     ])
   }
   // an agent that left no record has no message to give its piece of work an end: the span is its own
@@ -965,27 +978,26 @@ export function buildSpend(detail: SessionDetail): SpendModel {
 
   // ---- where each unit branches off and where its result arrives
   // turns that carry an agent's report: by agent id where the API resolved the sender, else by name
+  // (two agents can share a name under different parents, so a sender with an id is never matched by name)
   const reports = new Map<string, number[]>()
   const reportsById = new Map<string, number[]>()
   const runByTask = new Map([...runs.values()].flatMap((r) => (r.taskId ? [[r.taskId, runAgentId(r.id)]] : [])))
+  const addTurn = (map: Map<string, number[]>, key: string, index: number) => {
+    const list = map.get(key) ?? []
+    if (list[list.length - 1] !== index) list.push(index)
+    map.set(key, list)
+  }
   for (const c of cols) {
+    const byName: string[] = []
     for (const m of c.turn.inbox ?? []) {
       const id = m.agentId ?? (m.taskId ? runByTask.get(m.taskId) : undefined)
-      if (!id) continue
-      const list = reportsById.get(id) ?? []
-      if (list[list.length - 1] !== c.index) list.push(c.index)
-      reportsById.set(id, list)
+      if (id) addTurn(reportsById, id, c.index)
+      else if (m.from) byName.push(m.from)
     }
     if (c.turn.origin !== 'peer') continue
-    // the senders the API names; for a digest written before it did, the ones in the wrapper
-    const senders = c.turn.inbox?.length
-      ? c.turn.inbox.flatMap((m) => (m.from ? [m.from] : []))
-      : Array.from((c.turn.userText ?? '').matchAll(PEER_IDS), (m) => m[1])
-    for (const name of senders) {
-      const list = reports.get(name) ?? []
-      if (list[list.length - 1] !== c.index) list.push(c.index)
-      reports.set(name, list)
-    }
+    // the senders the API names without an id; for a digest written before it did, the ones in the wrapper
+    const senders = c.turn.inbox?.length ? byName : Array.from((c.turn.userText ?? '').matchAll(PEER_IDS), (m) => m[1])
+    for (const name of senders) addTurn(reports, name, c.index)
   }
   const units: Unit[] = []
   const nestedUnits: Unit[] = []

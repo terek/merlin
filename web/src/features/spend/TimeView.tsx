@@ -456,7 +456,16 @@ export function TimePlot({
   // ---- who is where
   const mainRow = (branch: number) => layout.find((g) => g.row.main && g.row.branch === branch)
   const laneByName = new Map<string, { g: Layout; l: Lane }>()
-  for (const g of layout) for (const l of g.full.lanes) if (l.agent?.name) laneByName.set(l.agent.name, { g, l })
+  // by id where the sender is known (two agents can share a name under different parents), in the lane's own branch first
+  const laneById = new Map<string, { g: Layout; l: Lane }>()
+  for (const g of layout) {
+    for (const l of g.full.lanes) {
+      if (!l.agent) continue
+      if (l.agent.name) laneByName.set(l.agent.name, { g, l })
+      laneById.set(`${l.branch}/${l.agent.id}`, { g, l })
+      if (!laneById.has(l.agent.id)) laneById.set(l.agent.id, { g, l })
+    }
+  }
   /** The row and lane of the agent that launched an agent (a nested one), if it has a row of its own in the layout. */
   const parentOf = (l: Lane): { g: Layout; l: Lane } | undefined => {
     const up = l.parentKey ? fullLane.get(l.parentKey) : undefined
@@ -470,7 +479,9 @@ export function TimePlot({
   const senderOf = (l: Lane, u: Unit): { g: Layout; l: Lane } | undefined => {
     const up = parentOf(l)
     if (up && u.ordinal === 1) return up
-    const named = u.from ? laneByName.get(u.from) : undefined
+    const named =
+      (u.fromId ? (laneById.get(`${l.branch}/${u.fromId}`) ?? laneById.get(u.fromId)) : undefined) ??
+      (u.from ? laneByName.get(u.from) : undefined)
     if (named) return named
     if (up) return up
     const g = mainRow(l.branch)
@@ -765,17 +776,20 @@ export function TimePlot({
             const a = Math.min(...xs.map(([x]) => x))
             const b = Math.max(...xs.map(([, x]) => x))
             const dash = l.agent?.kind === 'workflow' ? WORKFLOW_DASH : undefined
-            const label = l.title
+            // a Codex agent is named by its task; its nickname goes beside the name (dropped first when room is short)
+            const nick = l.swarm?.collapsed ? undefined : l.agent?.nickname
+            const label = [l.title, nick].filter(Boolean).join(' · ')
             // an agent that left no record has no spend to print: $0 would be a claim
             const cost = l.agent?.unrecorded ? 'not recorded' : formatMoney(l.usd)
             const room = b - a - (l.kind === 'fork' ? 9 : 4) - 4
-            // name · cost at the top left, the cost dropped first when room is short; the model bottom left, just
-            // above the baseline, clear of the elbow that comes in from the sender
+            // name · cost at the top left, the nickname then the cost dropped when room is short; the model bottom
+            // left, just above the baseline, clear of the elbow that comes in from the sender
             const fits = (s: string) => room >= s.length * 5.6
             const withCost = [label, cost].filter(Boolean).join(' · ')
+            const bareCost = [l.title, cost].filter(Boolean).join(' · ')
             const modelText = l.swarm?.collapsed ? l.swarm.modelText : l.model && modelLabel(l.model)
             const withModel = [label, modelText, cost].filter(Boolean).join(' · ')
-            const text = fits(withCost) ? withCost : fits(label) ? label : ''
+            const text = [withCost, bareCost, l.title].find(fits) ?? ''
             const modelX = a + ELBOW_R + 2
             // always, where the frame is wide enough: above the baseline where the lane is tall enough not to run
             // into the top label, else just under it, over the quiet spend lines

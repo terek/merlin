@@ -84,11 +84,11 @@ A session is all threads sharing a `session_id`; its id is the root thread's. `s
 | `source` | thread | digest |
 |---|---|---|
 | a string (`vscode`, `cli`, `exec`) | the user's conversation | main agent; `exec` (originator `codex_exec`) is a scripted run, kind `sdk` |
-| `{"subagent": {"thread_spawn": {parent_thread_id, depth, agent_nickname, agent_path, agent_role}}}` | started by `spawn_agent` | agent of kind `subagent`, addressable |
+| `{"subagent": {"thread_spawn": {parent_thread_id, depth, agent_nickname, agent_path, agent_role}}}` | started by `spawn_agent` | agent of kind `subagent`, addressable; its name is the last element of `agent_path` (the `spawn_agent` `task_name`), `agent_nickname` becomes its `nickname`; without an `agent_path` (older Codex) the nickname is the name |
 | `{"subagent": "review"}` | a `/review` run | agent of kind `review` |
 | `{"subagent": {"other": "guardian"}}` | the automatic approval reviewer (model `codex-auto-review`) | agent of kind `approval-review` |
 
-An agent path is `/root/<task name>/<task name>…`. Its spawning call is the parent's
+An agent path is `/root/<task name>/<task name>…`; Codex 0.169 and later identify a subagent by it, so the digest names the agent by its last element, and the sender of a message or report (`inbox` `from`) by the same name. Its spawning call is the parent's
 `spawn_agent` whose `task_name` is the path's last element; its `message` is the agent's prompt.
 
 **Messages between threads.** What a thread receives from another (`send_message`, the

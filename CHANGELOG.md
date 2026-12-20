@@ -4,6 +4,8 @@ What changed in each release of Merlin Explorer for the people using it, newest 
 
 ## Unreleased
 
+- Codex subagents are named by their task, as Codex shows them; the nickname is kept beside it.
+
 ## 0.12.0 — 2026-12-20
 
 - Merlin runs on Windows (x64 and ARM), as a first preview: Claude Code and Codex sessions, PowerShell commands, hooks and `merlin upgrade`. It does not upgrade itself there yet, and the files are not code-signed, so Windows may warn the first time.

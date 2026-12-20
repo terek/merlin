@@ -175,7 +175,7 @@ function DidLine({
           {agents.map((u, i) => (
             <Fragment key={u.id}>
               {i > 0 && ', '}
-              <Go onClick={() => onSelectUnit?.(u.id)} title={u.agent.description}>
+              <Go onClick={() => onSelectUnit?.(u.id)} title={u.agent.description || u.agent.nickname}>
                 {agentLabel(u.agent)}
               </Go>
             </Fragment>
@@ -402,6 +402,11 @@ function AgentWork({
           {branchTitle && <span className="max-w-72 truncate font-normal text-muted">{branchTitle}</span>}
           <KindIcon agent={a} color={kindColor(a)} />
           <span className="font-medium text-fg">{label}</span>
+          {a.nickname && (
+            <span className="max-w-48 truncate font-normal text-muted" title="nickname">
+              · {a.nickname}
+            </span>
+          )}
           {a.description && (
             <span className="max-w-[48ch] truncate font-normal text-muted" title={a.description}>
               {a.description}
@@ -438,7 +443,7 @@ function AgentWork({
               {' by '}
               <Go
                 onClick={() => (parentUnit ? onSelectUnit(parentUnit.id) : onOpenAgent(parent.id))}
-                title={parent.description}
+                title={parent.description || parent.nickname}
               >
                 {agentLabel(parent)}
               </Go>

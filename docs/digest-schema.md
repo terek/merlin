@@ -278,7 +278,8 @@ A stretch of a text, as UTF-8 byte offsets.
 |---|---|
 | `id` | agent id |
 | `kind` | what started it: `subagent` (a tool call of another agent), `compact`, `workflow` (an agent of a workflow run: started by the run's script, not by a tool call of its own), `review` (a code review the harness ran on the user's request, Codex `/review`) or `approval-review` (a call the harness made to judge whether an action needs the user's approval). Schema 1 also had `teammate` and `fork`: read them as `subagent` with `addressable` / `inheritsContext` |
-| `name` | teammate or given name |
+| `name` | teammate or given name; a Codex agent is named by its task (the last element of its agent path), as Codex shows it, or by its nickname when it has no path |
+| `nickname` | the harness's cosmetic name for an agent that is named by its task (Codex `agent_nickname`); omitted when the agent has no path or no nickname |
 | `agentType` | agent type, e.g. `general-purpose`, `Explore` |
 | `description` | short description from the spawning call |
 | `model` | model the agent ran on |

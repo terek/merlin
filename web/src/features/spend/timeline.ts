@@ -1353,7 +1353,7 @@ const launchKey = (l: Lane): string => {
   const u = l.units[0]
   return u.parent
     ? `${l.branch}/${u.parentUnit?.id ?? `${u.parent.id}#1`}`
-    : `${l.branch}/${u.from ?? 'main'}/${u.launch}`
+    : `${l.branch}/${u.fromId ?? u.from ?? 'main'}/${u.launch}`
 }
 
 /**

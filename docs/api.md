@@ -757,6 +757,12 @@ harness's raw figure.
 }
 ```
 
+An agent's `name` is its given name; a Codex subagent is named by its task (the `spawn_agent`
+`task_name`, the last element of its agent path), as Codex shows it, and its `description` is empty.
+`nickname`, when present, is the harness's cosmetic name for such an agent (Codex `agent_nickname`);
+an inbox message's `from` is the sender's `name`. Codex without agent paths (before 0.169) names
+the agent by its nickname and has no `nickname`.
+
 A continuation, trimmed to its `lineage` (`claude/13131313-0000-4000-8000-000000000002`: turns 0 and 1
 were copied from the parent, its own work starts at turn 2):
 

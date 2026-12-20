@@ -350,7 +350,7 @@ func (b *builder) buildAgents() {
 	for _, t := range b.agents {
 		a := model.Agent{
 			ID:        t.Meta.ID,
-			Name:      t.Source.Nickname,
+			Name:      t.name(),
 			AgentType: t.Source.Role,
 			StartedAt: t.FirstAt,
 			EndedAt:   t.LastAt,
@@ -366,8 +366,8 @@ func (b *builder) buildAgents() {
 			a.Kind = model.AgentSubagent
 			a.Addressable = true
 		}
-		if t.Source.AgentPath != "" {
-			a.Description = lastSegment(t.Source.AgentPath)
+		if t.Source.AgentPath != "" && t.Source.Nickname != a.Name {
+			a.Nickname = t.Source.Nickname
 		}
 		parent := b.byID[t.Source.Parent]
 		if parent == nil {
@@ -382,7 +382,7 @@ func (b *builder) buildAgents() {
 		if parent != nil && t.Source.Kind == sourceSpawn {
 			for i := range parent.Calls {
 				c := &parent.Calls[i]
-				if c.Name == "spawn_agent" && !claimed[c.CallID] && c.TaskName != "" && c.TaskName == a.Description {
+				if c.Name == "spawn_agent" && !claimed[c.CallID] && c.TaskName != "" && c.TaskName == lastSegment(t.Source.AgentPath) {
 					spawn = c
 					claimed[c.CallID] = true
 					break
@@ -559,7 +559,7 @@ func (b *builder) inboxes() {
 		threads = append([]*thread{b.root}, threads...)
 	}
 	for _, s := range threads {
-		from, fromID := s.Source.Nickname, s.Meta.ID
+		from, fromID := s.name(), s.Meta.ID
 		if s == b.root {
 			from, fromID = "", ""
 		}
@@ -581,7 +581,7 @@ func (b *builder) inboxes() {
 			sender := b.byPath[r.Author]
 			m := model.InboxMessage{At: r.At, Kind: model.InboxTask, Status: string(model.StatusCompleted), Text: r.Text}
 			if sender != nil {
-				m.From, m.AgentID, m.TaskID = sender.Source.Nickname, sender.Meta.ID, sender.Meta.ID
+				m.From, m.AgentID, m.TaskID = sender.name(), sender.Meta.ID, sender.Meta.ID
 			}
 			all = append(all, delivery{to: s.Meta.ID, msg: m})
 		}
@@ -1083,6 +1083,17 @@ func firstLine(s string) string {
 		}
 	}
 	return ""
+}
+
+// name is what Codex calls the thread: the task name that ends its agent path (Codex 0.169
+// and later identify subagents by it), or the nickname when it has no path.
+func (t *thread) name() string {
+	if t.Source.AgentPath != "" {
+		if n := lastSegment(t.Source.AgentPath); n != "" {
+			return n
+		}
+	}
+	return t.Source.Nickname
 }
 
 func lastSegment(p string) string {

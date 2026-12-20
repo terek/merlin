@@ -813,6 +813,8 @@ export interface Agent {
   runId?: string
   phase?: string
   name?: string
+  /** The harness's cosmetic name for an agent that is named by its task (Codex). */
+  nickname?: string
   agentType?: string
   description?: string
   model?: string
