@@ -3,7 +3,6 @@ package catalog
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/terek/merlin/internal/beads"
@@ -49,20 +48,20 @@ func TestFoldWithoutExport(t *testing.T) {
 	if !ok || len(db.Issues) != 0 {
 		t.Fatalf("registry database = %+v, %v", db, ok)
 	}
-	r := repos.Repo{Checkout: "/w", GitCommonDir: "/w/.git", Beads: db.Dirs[0]}
-	places := Places{Repos: map[string]repos.Repo{"/w": r}, Beads: reg.All()}
+	r := repos.Repo{Checkout: px("/w"), GitCommonDir: px("/w/.git"), Beads: db.Dirs[0]}
+	places := Places{Repos: map[string]repos.Repo{px("/w"): r}, Beads: reg.All()}
 
 	c := New()
-	s1 := oneMsgSession("s1", "/w", 1, 0, 1, 2, 3, 4, 5, 6)
-	create := bev(0, "", model.BeadCreate, "/w", "acme-a1")
+	s1 := oneMsgSession("s1", px("/w"), 1, 0, 1, 2, 3, 4, 5, 6)
+	create := bev(0, "", model.BeadCreate, px("/w"), "acme-a1")
 	create.Title = "Alpha work"
-	child := bev(1, "", model.BeadCreate, "/w", "acme-c1")
+	child := bev(1, "", model.BeadCreate, px("/w"), "acme-c1")
 	child.Title, child.Parent = "Child task", "acme-r0"
-	s1.Beads = []model.BeadEvent{create, child, bev(2, "", model.BeadClaim, "/w", "acme-a1"),
-		bev(4, "", model.BeadClose, "/w", "acme-a1"), bev(5, "", model.BeadClaim, "/w", "acme-c1")}
-	s2 := oneMsgSession("s2", "/w", 2, 10, 11, 12)
-	s2.Beads = []model.BeadEvent{bev(10, "", model.BeadClaim, "/w", "acme-c1"), bev(12, "", model.BeadClose, "/w", "acme-c1")}
-	s3 := oneMsgSession("s3", "/w", 5, 20, 21) // no bead
+	s1.Beads = []model.BeadEvent{create, child, bev(2, "", model.BeadClaim, px("/w"), "acme-a1"),
+		bev(4, "", model.BeadClose, px("/w"), "acme-a1"), bev(5, "", model.BeadClaim, px("/w"), "acme-c1")}
+	s2 := oneMsgSession("s2", px("/w"), 2, 10, 11, 12)
+	s2.Beads = []model.BeadEvent{bev(10, "", model.BeadClaim, px("/w"), "acme-c1"), bev(12, "", model.BeadClose, px("/w"), "acme-c1")}
+	s3 := oneMsgSession("s3", px("/w"), 5, 20, 21) // no bead
 	for _, d := range []*model.SessionDigest{s1, s2, s3} {
 		c.Upsert(d)
 	}
@@ -148,22 +147,20 @@ func TestFoldWithoutExport(t *testing.T) {
 // TestOutputOnlyGuard: a bead named only by a script's output counts under a directory whose
 // database owns it, or under none; not under a directory with another database.
 func TestOutputOnlyGuard(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
-	}
 	places := Places{
 		Repos: map[string]repos.Repo{
-			"/a": {Checkout: "/a", GitCommonDir: "/a/.git", Beads: "/a/.beads"},
-			"/b": {Checkout: "/b", GitCommonDir: "/b/.git", Beads: "/b/.beads"},
+			px("/a"): {Checkout: px("/a"), GitCommonDir: px("/a/.git"), Beads: px("/a/.beads")},
+			px("/b"): {Checkout: px("/b"), GitCommonDir: px("/b/.git"), Beads: px("/b/.beads")},
 		},
 		Beads: []beads.Database{
-			{Key: "db-a", Dirs: []string{"/a/.beads"}, Prefixes: []string{"a"}, Issues: []beads.Issue{{ID: "a-1"}}},
-			{Key: "db-b", Dirs: []string{"/b/.beads"}, Prefixes: []string{"zed"}, Issues: []beads.Issue{{ID: "zed-q1"}}},
+			{Key: "db-a", Dirs: []string{px("/a/.beads")}, Prefixes: []string{"a"}, Issues: []beads.Issue{{ID: "a-1"}}},
+			{Key: "db-b", Dirs: []string{px("/b/.beads")}, Prefixes: []string{"zed"}, Issues: []beads.Issue{{ID: "zed-q1"}}},
 		},
 	}
 	c := New()
-	for _, cwd := range []string{"/a", "/b", "/n"} {
-		d := oneMsgSession("s"+cwd[1:], cwd, 1, 1, 2, 3)
+	for _, name := range []string{"a", "b", "n"} {
+		cwd := px("/" + name)
+		d := oneMsgSession("s"+name, cwd, 1, 1, 2, 3)
 		e := bev(2, "", model.BeadClose, cwd, "zed-q1")
 		e.OutputOnly = true
 		d.Beads = []model.BeadEvent{e}
@@ -177,8 +174,8 @@ func TestOutputOnlyGuard(t *testing.T) {
 		}
 	}
 	// A call that names it itself counts anywhere.
-	d := oneMsgSession("sx", "/a", 1, 1, 2, 3)
-	d.Beads = []model.BeadEvent{bev(2, "", model.BeadClose, "/a", "zed-q1")}
+	d := oneMsgSession("sx", px("/a"), 1, 1, 2, 3)
+	d.Beads = []model.BeadEvent{bev(2, "", model.BeadClose, px("/a"), "zed-q1")}
 	c.Upsert(d)
 	if p, _ := c.Places(key("sx")); len(p.Beads) != 1 {
 		t.Errorf("sx: beads = %+v", p.Beads)
@@ -192,28 +189,28 @@ func TestOutputOnlyGuard(t *testing.T) {
 
 func TestBeadDetail(t *testing.T) {
 	places := Places{
-		Repos: map[string]repos.Repo{"/r": {Checkout: "/r", GitCommonDir: "/r/.git", Beads: "/r/.beads"}},
-		Beads: []beads.Database{{Key: "db-r", Dirs: []string{"/r/.beads"}, Prefixes: []string{"x"}, Issues: []beads.Issue{
+		Repos: map[string]repos.Repo{px("/r"): {Checkout: px("/r"), GitCommonDir: px("/r/.git"), Beads: px("/r/.beads")}},
+		Beads: []beads.Database{{Key: "db-r", Dirs: []string{px("/r/.beads")}, Prefixes: []string{"x"}, Issues: []beads.Issue{
 			{ID: "x-e", Title: "Epic"}, {ID: "x-a", Title: "A", Parent: "x-e"}, {ID: "x-a1", Title: "A one", Parent: "x-a"},
 			{ID: "x-a2", Parent: "x-a"},
 		}}},
 	}
 	c := New()
-	s1 := oneMsgSession("s1", "/r", 1, 0, 1, 2, 3, 4, 5)
+	s1 := oneMsgSession("s1", px("/r"), 1, 0, 1, 2, 3, 4, 5)
 	s1.Agents = []model.Agent{{ID: "ag"}}
-	failed := bev(4, "", model.BeadClose, "/r", "x-a")
+	failed := bev(4, "", model.BeadClose, px("/r"), "x-a")
 	failed.Outcome = model.BeadFailed
-	agent := bev(3, "ag", model.BeadUpdate, "/r", "x-a")
+	agent := bev(3, "ag", model.BeadUpdate, px("/r"), "x-a")
 	agent.Status = "in_progress"
 	zero := 0
 	agent.AgentTurn = &zero
-	seen := bev(6, "", model.BeadShow, "/r")
+	seen := bev(6, "", model.BeadShow, px("/r"))
 	seen.Seen = []model.BeadSeen{{ID: "x-a", Title: "A listed"}}
-	s1.Beads = []model.BeadEvent{bev(1, "", model.BeadShow, "/r", "x-a"), bev(2, "", model.BeadClaim, "/r", "x-a"), agent, failed, seen}
-	s2 := oneMsgSession("s2", "/r", 1, 2, 5)
-	closed := bev(5, "", model.BeadClose, "/r", "x-a")
+	s1.Beads = []model.BeadEvent{bev(1, "", model.BeadShow, px("/r"), "x-a"), bev(2, "", model.BeadClaim, px("/r"), "x-a"), agent, failed, seen}
+	s2 := oneMsgSession("s2", px("/r"), 1, 2, 5)
+	closed := bev(5, "", model.BeadClose, px("/r"), "x-a")
 	closed.Reason = "done"
-	s2.Beads = []model.BeadEvent{bev(2, "", model.BeadClaim, "/r", "x-a"), closed}
+	s2.Beads = []model.BeadEvent{bev(2, "", model.BeadClaim, px("/r"), "x-a"), closed}
 	c.Upsert(s1)
 	c.Upsert(s2)
 	c.SetPlaces(places)
@@ -285,8 +282,8 @@ func TestBeadDetail(t *testing.T) {
 // and the target still shows the call on its timeline.
 func TestDepTargetNotWorkedOn(t *testing.T) {
 	c := New()
-	d := oneMsgSession("sd", "/n", 1, 1, 2, 3)
-	e := bev(2, "", model.BeadDep, "/n", "acme-c1", "acme-e1")
+	d := oneMsgSession("sd", px("/n"), 1, 1, 2, 3)
+	e := bev(2, "", model.BeadDep, px("/n"), "acme-c1", "acme-e1")
 	e.DepType = "blocks"
 	d.Beads = []model.BeadEvent{e}
 	c.Upsert(d)

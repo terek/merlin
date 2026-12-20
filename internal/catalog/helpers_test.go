@@ -15,6 +15,10 @@ import (
 
 const eps = 1e-9
 
+// px spells a POSIX-style fixture path for the host (C:\main\x on Windows): the tests look at
+// real directories with package filepath.
+var px = fixtures.Native
+
 func near(a, b float64) bool { return math.Abs(a-b) < eps }
 
 func wantNear(t *testing.T, what string, got, want float64) {

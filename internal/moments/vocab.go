@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/terek/merlin/internal/xpath"
 )
 
 // The names harnesses give their tools and commands, as they appear in the digest's
@@ -99,7 +101,7 @@ func commandName(cmd string) string {
 }
 
 func isHarnessFile(path string) bool {
-	p := "/" + strings.TrimPrefix(path, "/") // a relative path matches too
+	p := "/" + strings.TrimPrefix(xpath.Slash(path), "/") // a relative path matches too
 	for _, f := range harnessFiles {
 		if strings.Contains(p, f) {
 			return true

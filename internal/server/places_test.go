@@ -6,33 +6,62 @@ import (
 	"testing"
 
 	"github.com/terek/merlin/internal/catalog"
+	"github.com/terek/merlin/internal/model"
 	"github.com/terek/merlin/internal/repos"
 )
 
-func TestGroupingEndpoints(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+// nativeDirs moves a fixture session, recorded on a POSIX machine, to the host's directories.
+func nativeDirs(d *model.SessionDigest) {
+	each := func(ps []string) {
+		for i := range ps {
+			ps[i] = px(ps[i])
+		}
 	}
+	work := func(ws []model.WorkDir) {
+		for i := range ws {
+			ws[i].Dir = px(ws[i].Dir)
+		}
+	}
+	d.Cwd = px(d.Cwd)
+	each(d.Cwds)
+	for i := range d.Turns {
+		each(d.Turns[i].FilesTouched)
+		work(d.Turns[i].WorkDirs)
+	}
+	for i := range d.Agents {
+		for j := range d.Agents[i].Turns {
+			work(d.Agents[i].Turns[j].WorkDirs)
+		}
+	}
+}
+
+func TestGroupingEndpoints(t *testing.T) {
 	r := newRig(t)
-	acme := repos.Repo{Checkout: "/home/dev/acme", GitCommonDir: "/home/dev/acme/.git", Remote: "git@example.com:acme.git"}
+	if runtime.GOOS == "windows" { // only directories of the host are looked up in Places
+		for _, d := range goldens(t) {
+			nativeDirs(d)
+			r.cat.Upsert(d)
+		}
+	}
+	acme := repos.Repo{Checkout: px("/home/dev/acme"), GitCommonDir: px("/home/dev/acme/.git"), Remote: "git@example.com:acme.git"}
 	r.cat.SetPlaces(catalog.Places{Repos: map[string]repos.Repo{
-		"/home/dev/acme/fork": acme, "/home/dev/acme/nest": acme,
+		px("/home/dev/acme/fork"): acme, px("/home/dev/acme/nest"): acme,
 	}})
 
 	var rl RepoList
 	if code := r.get("/api/repos", &rl); code != 200 {
 		t.Fatalf("repos: %d", code)
 	}
-	if len(rl.Repos) != 2 || rl.Repos[0].Repo != "/home/dev/acme/.git" || rl.Repos[0].Name != "acme" || rl.Repos[1].Repo != "" {
+	if len(rl.Repos) != 2 || rl.Repos[0].Repo != px("/home/dev/acme/.git") || rl.Repos[0].Name != "acme" || rl.Repos[1].Repo != "" {
 		t.Fatalf("repos = %+v", rl.Repos)
 	}
 	var l SessionList
-	r.get("/api/sessions?repo=/home/dev/acme/.git", &l)
+	r.get("/api/sessions?repo="+pq("/home/dev/acme/.git"), &l)
 	if l.Total != rl.Repos[0].Sessions || l.Total == 0 {
 		t.Errorf("sessions in acme = %d, the repository lists %d", l.Total, rl.Repos[0].Sessions)
 	}
 	for _, s := range l.Sessions {
-		if s.Repo == nil || s.Repo.Repo != "/home/dev/acme/.git" {
+		if s.Repo == nil || s.Repo.Repo != px("/home/dev/acme/.git") {
 			t.Errorf("%s: repo = %+v", s.Key, s.Repo)
 		}
 	}

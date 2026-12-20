@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -14,6 +13,7 @@ import (
 	"github.com/terek/merlin/internal/beads"
 	"github.com/terek/merlin/internal/claude/transcript"
 	"github.com/terek/merlin/internal/model"
+	"github.com/terek/merlin/internal/xpath"
 )
 
 // Pricer prices one API message. *pricing.Table satisfies it. ok is false for a model
@@ -697,10 +697,10 @@ func (b *Builder) assistant(r *transcript.Record, ts time.Time, pos int) {
 				cwd = b.lastCwd
 			}
 			if f := touchedFile(blk); f != "" {
-				m.work = append(m.work, workCall{dir: path.Dir(f), abs: path.IsAbs(f), edit: true})
+				m.work = append(m.work, workCall{dir: xpath.Dir(f), abs: xpath.IsAbs(f), edit: true})
 			} else if script, ok := bashScript(blk); ok {
 				d := beads.RunDir(script, cwd)
-				m.work = append(m.work, workCall{dir: d, abs: path.IsAbs(d)})
+				m.work = append(m.work, workCall{dir: d, abs: xpath.IsAbs(d)})
 			}
 			if blk.IsAgentSpawn() {
 				b.spawn(blk, m, ts)

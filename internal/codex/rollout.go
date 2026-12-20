@@ -10,13 +10,13 @@ import (
 	"io"
 	"net/url"
 	"os"
-	pathpkg "path"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/terek/merlin/internal/beads"
 	"github.com/terek/merlin/internal/model"
+	"github.com/terek/merlin/internal/xpath"
 )
 
 // maxLine bounds one rollout line. Lines carry whole command outputs and instructions;
@@ -830,9 +830,9 @@ func (p *parser) fileChanges(tr *turnRec, unknownPrefix string, changes map[stri
 	sortStrings(paths)
 	for _, path := range paths {
 		c := changes[path]
-		tr.Work = append(tr.Work, workCall{dir: pathpkg.Dir(fileURLPath(path)), edit: true})
+		tr.Work = append(tr.Work, workCall{dir: xpath.Dir(fileURLPath(path)), edit: true})
 		if c.MovePath != nil && *c.MovePath != "" {
-			tr.Work = append(tr.Work, workCall{dir: pathpkg.Dir(fileURLPath(*c.MovePath)), edit: true})
+			tr.Work = append(tr.Work, workCall{dir: xpath.Dir(fileURLPath(*c.MovePath)), edit: true})
 		}
 	}
 	if !ok {
@@ -896,15 +896,21 @@ func shellScript(raw json.RawMessage) string {
 	return strings.Join(argv, " ")
 }
 
-// fileURLPath is the path of a file:// URL; anything else is returned as it is.
+// fileURLPath is the path of a file:// URL; anything else is returned as it is. A Windows
+// file URL carries its drive after a slash (file:///C:/Users/dev): that slash is not part of
+// the path.
 func fileURLPath(s string) string {
 	if !strings.HasPrefix(s, "file://") {
 		return s
 	}
+	p := strings.TrimPrefix(s, "file://")
 	if u, err := url.Parse(s); err == nil {
-		return u.Path
+		p = u.Path
 	}
-	return strings.TrimPrefix(s, "file://")
+	if rest, ok := strings.CutPrefix(p, "/"); ok && xpath.IsWindows(rest) {
+		return rest
+	}
+	return p
 }
 
 func (p *parser) responseItem(raw json.RawMessage, at time.Time) {

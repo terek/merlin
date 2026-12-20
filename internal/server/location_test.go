@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"math"
 	"net/http"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -36,16 +35,16 @@ func locRig(t *testing.T) *rig {
 		d.Cost.USD = usd
 		c.Upsert(d)
 	}
-	add("a", "/main", 1, 0, model.WorkDir{Dir: "/main/.wt/a", Edits: 3})
-	add("b", "/main", 2, 10, model.WorkDir{Dir: "/main", Edits: 1}, model.WorkDir{Dir: "/main/.wt/a", Commands: 2})
-	add("c", "/other", 3, 20, model.WorkDir{Dir: "/other", Edits: 1})
-	add("d", "/scratch", 4, 30, model.WorkDir{Dir: "/scratch", Edits: 1})
-	main := repos.Repo{Checkout: "/main", GitCommonDir: "/main/.git", Remote: "example.com/acme/main"}
+	add("a", px("/main"), 1, 0, model.WorkDir{Dir: px("/main/.wt/a"), Edits: 3})
+	add("b", px("/main"), 2, 10, model.WorkDir{Dir: px("/main"), Edits: 1}, model.WorkDir{Dir: px("/main/.wt/a"), Commands: 2})
+	add("c", px("/other"), 3, 20, model.WorkDir{Dir: px("/other"), Edits: 1})
+	add("d", px("/scratch"), 4, 30, model.WorkDir{Dir: px("/scratch"), Edits: 1})
+	main := repos.Repo{Checkout: px("/main"), GitCommonDir: px("/main/.git"), Remote: "example.com/acme/main"}
 	wt := main
-	wt.Checkout, wt.Worktree = "/main/.wt/a", true
+	wt.Checkout, wt.Worktree = px("/main/.wt/a"), true
 	c.SetPlaces(catalog.Places{Repos: map[string]repos.Repo{
-		"/main": main, "/main/.wt/a": wt,
-		"/other": {Checkout: "/other", GitCommonDir: "/other/.git", Remote: "example.com/acme/other"},
+		px("/main"): main, px("/main/.wt/a"): wt,
+		px("/other"): {Checkout: px("/other"), GitCommonDir: px("/other/.git"), Remote: "example.com/acme/other"},
 	}})
 	r.cat = c
 	return r
@@ -61,18 +60,15 @@ func sessionIDs(l SessionList) []string {
 }
 
 func TestGroupsRoute(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
-	}
 	r := locRig(t)
 	for _, tc := range []struct {
 		by   string
 		keys []string // newest first, none last
 		name string   // of the first
 	}{
-		{"dir", []string{"/scratch", "/other", "/main"}, "scratch"},
-		{"checkout", []string{"/other", "/main", "/main/.wt/a", ""}, "other"},
-		{"repo", []string{"/other/.git", "/main/.git", ""}, "other"},
+		{"dir", []string{px("/scratch"), px("/other"), px("/main")}, "scratch"},
+		{"checkout", []string{px("/other"), px("/main"), px("/main/.wt/a"), ""}, "other"},
+		{"repo", []string{px("/other/.git"), px("/main/.git"), ""}, "other"},
 		{"remote", []string{"example.com/acme/other", "example.com/acme/main", ""}, "example.com/acme/other"},
 	} {
 		var gl GroupList
@@ -97,12 +93,12 @@ func TestGroupsRoute(t *testing.T) {
 	}
 	// "repo" groups name the repository, not the base of its key (.git).
 	var gl GroupList
-	r.get("/api/groups?by=repo&repo=/main/.git", &gl)
+	r.get("/api/groups?by=repo&repo="+pq("/main/.git"), &gl)
 	if len(gl.Groups) != 1 || gl.Groups[0].Name != "main" || gl.Groups[0].Remote != "example.com/acme/main" || gl.Groups[0].Sessions != 2 {
 		t.Errorf("repo groups = %+v", gl.Groups)
 	}
 	// Filters are the shared ones.
-	r.get("/api/groups?by=checkout&checkout=/main/.wt/a&touched=1", &gl)
+	r.get("/api/groups?by=checkout&checkout="+pq("/main/.wt/a")+"&touched=1", &gl)
 	if len(gl.Groups) != 2 {
 		t.Errorf("touched checkout groups = %+v: sessions a and b touched it, under two checkouts", gl.Groups)
 	}
@@ -119,25 +115,22 @@ func TestGroupsRoute(t *testing.T) {
 }
 
 func TestLocationFiltersOnSessions(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
-	}
 	r := locRig(t)
 	for _, tc := range []struct {
 		query string
 		want  []string
 	}{
-		{"checkout=/main/.wt/a", []string{"a"}},
-		{"checkout=/main/.wt/a&touched=1", []string{"a", "b"}},
-		{"checkout=/main", []string{"b"}},
+		{"checkout=" + pq("/main/.wt/a"), []string{"a"}},
+		{"checkout=" + pq("/main/.wt/a") + "&touched=1", []string{"a", "b"}},
+		{"checkout=" + pq("/main"), []string{"b"}},
 		{"checkout=-", []string{"d"}},
 		{"checkout=-&touched=1", []string{"d"}},
-		{"repo=/main/.git", []string{"a", "b"}},
+		{"repo=" + pq("/main/.git"), []string{"a", "b"}},
 		{"repo=-", []string{"d"}},
 		{"remote=example.com/acme/main", []string{"a", "b"}},
 		{"remote=example.com/acme/other", []string{"c"}},
 		{"remote=-", []string{"d"}},
-		{"remote=example.com/acme/main&checkout=/main", []string{"b"}},
+		{"remote=example.com/acme/main&checkout=" + pq("/main"), []string{"b"}},
 		{"worktree=/main/.wt/a", []string{"a", "b", "c", "d"}}, // gone: ignored like any unknown parameter
 	} {
 		var l SessionList
@@ -152,16 +145,16 @@ func TestLocationFiltersOnSessions(t *testing.T) {
 
 	// The summary and the detail carry the keys.
 	var l SessionList
-	r.get("/api/sessions?checkout=/main/.wt/a", &l)
+	r.get("/api/sessions?checkout="+pq("/main/.wt/a"), &l)
 	s := l.Sessions[0]
-	if s.Checkout != "/main/.wt/a" || s.Remote != "example.com/acme/main" || s.Repo == nil || s.Repo.Repo != "/main/.git" {
+	if s.Checkout != px("/main/.wt/a") || s.Remote != "example.com/acme/main" || s.Repo == nil || s.Repo.Repo != px("/main/.git") {
 		t.Errorf("summary = %+v", s)
 	}
 	var d SessionDetail
 	r.get("/api/sessions/claude/b", &d)
 	p := d.Places
-	if p.Checkout != "/main" || p.Remote != "example.com/acme/main" ||
-		!slices.Equal(p.Checkouts, []string{"/main", "/main/.wt/a"}) || !slices.Equal(p.Remotes, []string{"example.com/acme/main"}) ||
+	if p.Checkout != px("/main") || p.Remote != "example.com/acme/main" ||
+		!slices.Equal(p.Checkouts, []string{px("/main"), px("/main/.wt/a")}) || !slices.Equal(p.Remotes, []string{"example.com/acme/main"}) ||
 		len(p.Repos) != 1 || p.Repos[0].Name != "main" {
 		t.Errorf("detail places = %+v", p)
 	}
@@ -178,9 +171,6 @@ func TestLocationFiltersOnSessions(t *testing.T) {
 }
 
 func TestCostByLocationKeys(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
-	}
 	r := locRig(t)
 	var base CostTable
 	r.get("/api/cost?by=project", &base)
@@ -188,13 +178,13 @@ func TestCostByLocationKeys(t *testing.T) {
 		t.Fatalf("total = %v", base.Total.TotalUSD)
 	}
 	labels := map[string]map[string]string{
-		"dir":      {"/main": "main", "/scratch": "scratch"},
-		"checkout": {"": "no checkout", "/main/.wt/a": "a", "/other": "other"},
-		"repo":     {"": "no repository", "/main/.git": "main", "/other/.git": "other"},
+		"dir":      {px("/main"): "main", px("/scratch"): "scratch"},
+		"checkout": {"": "no checkout", px("/main/.wt/a"): "a", px("/other"): "other"},
+		"repo":     {"": "no repository", px("/main/.git"): "main", px("/other/.git"): "other"},
 		"remote":   {"": "no remote", "example.com/acme/main": "example.com/acme/main"},
 	}
 	for by, want := range labels {
-		for _, query := range []string{"", "&split=model", "&checkout=/main&touched=1"} {
+		for _, query := range []string{"", "&split=model", "&checkout=" + pq("/main") + "&touched=1"} {
 			var ct CostTable
 			if code := r.get("/api/cost?by="+by+query, &ct); code != 200 {
 				t.Fatalf("by=%s%s: %d", by, query, code)
@@ -226,7 +216,7 @@ func TestCostByLocationKeys(t *testing.T) {
 	if math.Abs(ct.Total.TotalUSD-3) > 1e-9 || len(ct.Rows) != 2 {
 		t.Errorf("cost of the main remote = %+v", ct)
 	}
-	r.get("/api/cost?by=dir&checkout=/main/.wt/a&touched=1", &ct)
+	r.get("/api/cost?by=dir&checkout="+pq("/main/.wt/a")+"&touched=1", &ct)
 	if math.Abs(ct.Total.TotalUSD-3) > 1e-9 {
 		t.Errorf("cost of the touched worktree = %v", ct.Total.TotalUSD)
 	}
@@ -239,15 +229,12 @@ func TestCostByLocationKeys(t *testing.T) {
 }
 
 func TestReposListCheckouts(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
-	}
 	r := locRig(t)
 	var rl RepoList
 	r.get("/api/repos", &rl)
 	var main *catalog.RepoGroup
 	for i := range rl.Repos {
-		if rl.Repos[i].Repo == "/main/.git" {
+		if rl.Repos[i].Repo == px("/main/.git") {
 			main = &rl.Repos[i]
 		}
 	}
@@ -261,10 +248,10 @@ func TestReposListCheckouts(t *testing.T) {
 			t.Errorf("checkout %+v", c)
 		}
 	}
-	if w, ok := got["/main"]; !ok || w {
+	if w, ok := got[px("/main")]; !ok || w {
 		t.Errorf("checkouts = %v: /main is the main checkout", got)
 	}
-	if !got["/main/.wt/a"] {
+	if !got[px("/main/.wt/a")] {
 		t.Errorf("checkouts = %v: the linked worktree must say so", got)
 	}
 	resp, err := http.Get(r.srv.URL + "/api/repos")

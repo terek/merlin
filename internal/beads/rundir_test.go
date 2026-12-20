@@ -27,3 +27,34 @@ func TestRunDir(t *testing.T) {
 		}
 	}
 }
+
+func TestRunDirWindows(t *testing.T) {
+	const cwd = `C:\Users\dev\app`
+	for _, tc := range []struct {
+		name, script, cwd, want string
+	}{
+		{"no cd", "make test", cwd, cwd},
+		{"no cd keeps cwd as it is", "make test", "C:/Users/dev/app/", "C:/Users/dev/app/"},
+		{"absolute cd, quoted backslashes", `cd "C:\Users\dev\app-w" && bd show x-1`, cwd, `C:\Users\dev\app-w`},
+		{"absolute cd, forward slashes", "cd C:/Users/dev/app-w/ && ls", cwd, `C:\Users\dev\app-w`},
+		{"absolute cd, unknown cwd", `cd 'D:\work' && ls`, "", `D:\work`},
+		{"Git Bash drive path", "cd /c/Users/dev/other && ls", cwd, `C:\Users\dev\other`},
+		{"Git Bash drive path, other drive", "cd /d/work/x && ls", cwd, `D:\work\x`},
+		{"Git Bash drive path, no Windows cwd", "cd /c/Users/dev/other && ls", "", "/c/Users/dev/other"},
+		{"Git Bash drive path, posix cwd", "cd /c/Users/dev/other && ls", "/home/dev/app", "/c/Users/dev/other"},
+		{"other posix path stays", "cd /tmp/x && ls", cwd, "/tmp/x"},
+		{"relative cd", "cd sub/dir && go test ./...", cwd, `C:\Users\dev\app\sub\dir`},
+		{"relative cd up", "cd ../other && ls", cwd, `C:\Users\dev\other`},
+		{"relative cd, unknown cwd", "cd sub && ls", "", ""},
+		{"tilde", "cd ~/acme && ls", cwd, `C:\Users\dev\acme`},
+		{"bare tilde", "cd ~ && ls", cwd, `C:\Users\dev`},
+		{"bare cd goes home", "cd && ls", cwd, `C:\Users\dev`},
+		{"tilde, unknown home", "cd ~/acme && ls", `C:\work\app`, ""},
+		{"unc", `cd '\\host\share\proj' && ls`, cwd, `\\host\share\proj`},
+		{"cd to a variable", "cd $DIR && ls", cwd, ""},
+	} {
+		if got := RunDir(tc.script, tc.cwd); got != tc.want {
+			t.Errorf("%s: RunDir(%q, %q) = %q, want %q", tc.name, tc.script, tc.cwd, got, tc.want)
+		}
+	}
+}

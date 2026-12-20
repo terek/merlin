@@ -10,6 +10,7 @@ import (
 
 	"github.com/terek/merlin/internal/beads"
 	"github.com/terek/merlin/internal/model"
+	"github.com/terek/merlin/internal/xpath"
 )
 
 // ParserVersion identifies the output of this package. Bump it whenever a change would
@@ -311,7 +312,7 @@ func (b *builder) assistant(i int, acc *turnAcc, t int, cwd string) (billed bool
 			if c.Path != "" {
 				full := resolve(cwd, c.Path)
 				acc.files[full] = true
-				acc.work = append(acc.work, workCall{dir: path.Dir(full), edit: true})
+				acc.work = append(acc.work, workCall{dir: xpath.Dir(full), edit: true})
 			}
 		case "bash":
 			if c.Command != "" {
@@ -334,10 +335,10 @@ func (b *builder) assistant(i int, acc *turnAcc, t int, cwd string) (billed bool
 
 // resolve makes a path from a tool call absolute against the session's directory.
 func resolve(cwd, p string) string {
-	if path.IsAbs(p) || !path.IsAbs(cwd) {
-		return path.Clean(p)
+	if xpath.IsAbs(p) || !xpath.IsAbs(cwd) {
+		return xpath.Clean(p)
 	}
-	return path.Join(cwd, p)
+	return xpath.Join(cwd, p)
 }
 
 // toolResult records what a tool call returned: an edit's changed lines, a bash call's bead
@@ -734,10 +735,10 @@ func epoch(cs []model.Compaction, at time.Time) int {
 func workDirs(calls []workCall) []model.WorkDir {
 	by := map[string]*model.WorkDir{}
 	for _, c := range calls {
-		if !path.IsAbs(c.dir) {
+		if !xpath.IsAbs(c.dir) {
 			continue
 		}
-		dir := path.Clean(c.dir)
+		dir := xpath.Clean(c.dir)
 		e := by[dir]
 		if e == nil {
 			e = &model.WorkDir{Dir: dir}

@@ -2,6 +2,8 @@ package pi
 
 import (
 	"strings"
+
+	"github.com/terek/merlin/internal/xpath"
 )
 
 // piSpawnHint is a `pi` command that starts a child Pi which writes a session file of its own.
@@ -32,9 +34,10 @@ var reuseFlags = map[string]bool{
 // value (an @file argument is an attachment, not a prompt).
 func piHints(script, dir string) []piSpawnHint {
 	var out []piSpawnHint
+	start := dir // the session's own directory: a Windows one makes /c/Users/dev mean C:\Users\dev
 	for _, words := range simpleCommands(script) {
 		if words[0] == "cd" && len(words) == 2 && words[1] != "-" {
-			dir = resolve(dir, words[1])
+			dir = resolve(dir, xpath.FromGitBash(words[1], start))
 			continue
 		}
 		args, ok := piArgs(words)

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/terek/merlin/internal/model"
+	"github.com/terek/merlin/internal/xpath"
 )
 
 // Yegge's detectors: the frontier. Teams, swarms, workflows, beads.
@@ -191,7 +192,7 @@ func personas(c *Corpus, emit func(Hit)) {
 			hit := t.Command != "" && contains(personaCommands, name)
 			for _, f := range t.FilesTouched {
 				for _, d := range personaDirs {
-					hit = hit || strings.Contains(f, d)
+					hit = hit || strings.Contains(xpath.Slash(f), d)
 				}
 			}
 			if !hit {

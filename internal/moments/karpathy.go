@@ -2,12 +2,12 @@ package moments
 
 import (
 	"fmt"
-	"path"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/terek/merlin/internal/model"
+	"github.com/terek/merlin/internal/xpath"
 )
 
 // Karpathy's detectors: control of the session and the context given to the agent.
@@ -66,11 +66,11 @@ func groundedPrompt(c *Corpus, emit func(Hit)) {
 		s.HumanTurns(func(t, _ *model.Turn) {
 			touched := map[string]bool{}
 			for _, f := range t.FilesTouched {
-				touched[path.Base(f)] = true
+				touched[xpath.Base(f)] = true
 			}
 			named := map[string]bool{}
 			for _, tok := range pathToken.FindAllString(t.UserText, -1) {
-				b := path.Base(tok)
+				b := xpath.Base(tok)
 				if len(b) >= 4 && touched[b] {
 					named[b] = true
 				}

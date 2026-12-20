@@ -3,28 +3,28 @@ package links
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/terek/merlin/internal/fixtures"
 	"github.com/terek/merlin/internal/model"
 )
 
+// px spells a POSIX-style fixture path for the host (C:\w\x on Windows).
+var px = fixtures.Native
+
 func TestDirs(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
-	}
 	d := &model.SessionDigest{
-		Project: "/w/acme", Cwd: "/w/acme/sub", Cwds: []string{"/w/acme", "/w/acme/sub", "relative"},
-		Beads: []model.BeadEvent{{Cwd: "/w/other"}, {}},
+		Project: px("/w/acme"), Cwd: px("/w/acme/sub"), Cwds: []string{px("/w/acme"), px("/w/acme/sub"), "relative"},
+		Beads: []model.BeadEvent{{Cwd: px("/w/other")}, {}},
 		Turns: []model.Turn{{
-			FilesTouched: []string{"/w/acme/src/a.go", "/w/acme/src/b.go", "c.go"},
-			WorkDirs:     []model.WorkDir{{Dir: "/w/acme-wt", Edits: 1}, {Dir: "rel", Commands: 1}},
+			FilesTouched: []string{px("/w/acme/src/a.go"), px("/w/acme/src/b.go"), "c.go"},
+			WorkDirs:     []model.WorkDir{{Dir: px("/w/acme-wt"), Edits: 1}, {Dir: "rel", Commands: 1}},
 		}},
-		Agents: []model.Agent{{Turns: []model.AgentTurn{{WorkDirs: []model.WorkDir{{Dir: "/w/agent/", Commands: 2}}}}}},
+		Agents: []model.Agent{{Turns: []model.AgentTurn{{WorkDirs: []model.WorkDir{{Dir: px("/w/agent/"), Commands: 2}}}}}},
 	}
-	want := []string{"/w/acme", "/w/acme-wt", "/w/acme/src", "/w/acme/sub", "/w/agent", "/w/other"}
+	want := []string{px("/w/acme"), px("/w/acme-wt"), px("/w/acme/src"), px("/w/acme/sub"), px("/w/agent"), px("/w/other")}
 	if got := Dirs(d); !slices.Equal(got, want) {
 		t.Errorf("Dirs = %q, want %q", got, want)
 	}

@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"runtime"
 	"testing"
 	"time"
 
@@ -13,37 +12,34 @@ import (
 // inferred /box/src that was once a subfolder of a plain checkout), /home/dev is in no
 // repository, /home/dev/proj is a clone, /w is a clone with a sibling worktree /w-b.
 func folderFixture() Places {
-	const bare = "/box/.bare"
+	bare := px("/box/.bare")
 	return Places{Repos: map[string]repos.Repo{
-		"/box":           {GitCommonDir: bare},
-		"/box/seat":      {Checkout: "/box/seat", GitCommonDir: bare, Worktree: true},
-		"/box/src":       {Checkout: "/box/src", GitCommonDir: bare, Inferred: true, Gone: true},
-		"/home/dev":      {},
-		"/home/dev/proj": {Checkout: "/home/dev/proj", GitCommonDir: "/home/dev/proj/.git"},
-		"/w":             {Checkout: "/w", GitCommonDir: "/w/.git"},
-		"/w/web":         {Checkout: "/w", GitCommonDir: "/w/.git"},
-		"/w-b":           {Checkout: "/w-b", GitCommonDir: "/w/.git", Worktree: true},
+		px("/box"):           {GitCommonDir: bare},
+		px("/box/seat"):      {Checkout: px("/box/seat"), GitCommonDir: bare, Worktree: true},
+		px("/box/src"):       {Checkout: px("/box/src"), GitCommonDir: bare, Inferred: true, Gone: true},
+		px("/home/dev"):      {},
+		px("/home/dev/proj"): {Checkout: px("/home/dev/proj"), GitCommonDir: px("/home/dev/proj/.git")},
+		px("/w"):             {Checkout: px("/w"), GitCommonDir: px("/w/.git")},
+		px("/w/web"):         {Checkout: px("/w"), GitCommonDir: px("/w/.git")},
+		px("/w-b"):           {Checkout: px("/w-b"), GitCommonDir: px("/w/.git"), Worktree: true},
 	}}
 }
 
 func TestFolderFollowsTheWork(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
-	}
 	cases := []struct {
 		name, start         string
 		work                []model.WorkDir
 		repo, checkout, dir string
 	}{
-		{"container root", "/box", []model.WorkDir{wd("/box/src", 2, 0)}, "/box/.bare", "", "/box"},
-		{"started in home", "/home/dev", []model.WorkDir{wd("/home/dev/proj", 2, 0)},
-			"/home/dev/proj/.git", "/home/dev/proj", "/home/dev/proj"},
-		{"started nowhere", "/nowhere", []model.WorkDir{wd("/home/dev/proj", 2, 0)},
-			"/home/dev/proj/.git", "/home/dev/proj", "/home/dev/proj"},
-		{"commands only", "/home/dev", []model.WorkDir{wd("/home/dev/proj", 0, 5)},
-			"/home/dev/proj/.git", "/home/dev/proj", "/home/dev"},
-		{"sibling worktree", "/w", []model.WorkDir{wd("/w-b", 3, 0)}, "/w/.git", "/w-b", "/w"},
-		{"subfolder", "/w/web", []model.WorkDir{wd("/w", 3, 0)}, "/w/.git", "/w", "/w/web"},
+		{"container root", px("/box"), []model.WorkDir{wd(px("/box/src"), 2, 0)}, px("/box/.bare"), "", px("/box")},
+		{"started in home", px("/home/dev"), []model.WorkDir{wd(px("/home/dev/proj"), 2, 0)},
+			px("/home/dev/proj/.git"), px("/home/dev/proj"), px("/home/dev/proj")},
+		{"started nowhere", px("/nowhere"), []model.WorkDir{wd(px("/home/dev/proj"), 2, 0)},
+			px("/home/dev/proj/.git"), px("/home/dev/proj"), px("/home/dev/proj")},
+		{"commands only", px("/home/dev"), []model.WorkDir{wd(px("/home/dev/proj"), 0, 5)},
+			px("/home/dev/proj/.git"), px("/home/dev/proj"), px("/home/dev")},
+		{"sibling worktree", px("/w"), []model.WorkDir{wd(px("/w-b"), 3, 0)}, px("/w/.git"), px("/w-b"), px("/w")},
+		{"subfolder", px("/w/web"), []model.WorkDir{wd(px("/w"), 3, 0)}, px("/w/.git"), px("/w"), px("/w/web")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -70,13 +66,10 @@ func TestFolderFollowsTheWork(t *testing.T) {
 }
 
 func TestFolderRollupAgrees(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
-	}
 	c := New()
-	c.Upsert(locSession("a", "/home/dev", wd("/home/dev/proj", 2, 0)))
-	c.Upsert(locSession("b", "/home/dev", wd("/home/dev/proj", 0, 2)))
-	c.Upsert(locSession("c", "/w", wd("/w-b", 1, 0)))
+	c.Upsert(locSession("a", px("/home/dev"), wd(px("/home/dev/proj"), 2, 0)))
+	c.Upsert(locSession("b", px("/home/dev"), wd(px("/home/dev/proj"), 0, 2)))
+	c.Upsert(locSession("c", px("/w"), wd(px("/w-b"), 1, 0)))
 	c.SetPlaces(folderFixture())
 	total := c.Total(Filter{}).TotalUSD
 	gs, _ := c.Groups(GroupDir, Filter{})
@@ -92,7 +85,7 @@ func TestFolderRollupAgrees(t *testing.T) {
 	}
 	wantNear(t, "groups", sumG, total)
 	wantNear(t, "rollup", sumR, total)
-	if len(byGroup) != 3 || byGroup["/home/dev/proj"] == 0 || byGroup["/home/dev"] == 0 || byGroup["/w"] == 0 {
+	if len(byGroup) != 3 || byGroup[px("/home/dev/proj")] == 0 || byGroup[px("/home/dev")] == 0 || byGroup[px("/w")] == 0 {
 		t.Errorf("by dir = %v", byGroup)
 	}
 }
@@ -100,17 +93,14 @@ func TestFolderRollupAgrees(t *testing.T) {
 // A session that started in no repository and stopped inside the checkout it edited: the start
 // directory decides, not where it stopped (Cwd), so the folder still follows the work.
 func TestFolderStartedOutsideStoppedInside(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
-	}
-	d := locSession("s", "/home/dev", wd("/home/dev/proj", 2, 0))
-	d.Cwd = "/home/dev/proj"
+	d := locSession("s", px("/home/dev"), wd(px("/home/dev/proj"), 2, 0))
+	d.Cwd = px("/home/dev/proj")
 	p, c := primary(t, folderFixture(), d)
-	if p.Checkout != "/home/dev/proj" {
+	if p.Checkout != px("/home/dev/proj") {
 		t.Errorf("checkout %q, want /home/dev/proj", p.Checkout)
 	}
 	gs, err := c.Groups(GroupDir, Filter{})
-	if err != nil || len(gs) != 1 || gs[0].Key != "/home/dev/proj" {
+	if err != nil || len(gs) != 1 || gs[0].Key != px("/home/dev/proj") {
 		t.Errorf("by dir = %+v, %v; want /home/dev/proj", gs, err)
 	}
 }

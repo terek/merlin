@@ -2,13 +2,13 @@ package moments
 
 import (
 	"fmt"
-	"path"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/terek/merlin/internal/model"
 	"github.com/terek/merlin/internal/pricing"
+	"github.com/terek/merlin/internal/xpath"
 )
 
 // Boris's detectors: harness features, automation, sensible parallelism.
@@ -71,7 +71,7 @@ func buildsHarness(c *Corpus, emit func(Hit)) {
 			}
 			for _, f := range t.FilesTouched {
 				if isHarnessFile(f) {
-					emit(turnHit(s, t, "edited "+path.Base(f)))
+					emit(turnHit(s, t, "edited "+xpath.Base(f)))
 					break
 				}
 			}
@@ -291,7 +291,7 @@ func worktrees(c *Corpus, emit func(Hit)) {
 		}
 		for _, d := range append([]string{s.D.Cwd}, s.D.Cwds...) {
 			for _, w := range worktreeDirs {
-				if strings.Contains(d, w) {
+				if strings.Contains(xpath.Slash(d), w) {
 					emit(Hit{At: s.D.StartedAt, Session: s.Key(), Note: "the session ran in a worktree"})
 					return
 				}

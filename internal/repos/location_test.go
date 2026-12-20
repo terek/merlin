@@ -1,13 +1,19 @@
 package repos
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/terek/merlin/internal/fixtures"
 )
+
+// px spells a POSIX-style fixture path for the host (C:\g\x on Windows).
+var px = fixtures.Native
 
 const head = "ref: refs/heads/main\n"
 
@@ -166,7 +172,7 @@ func TestLayouts(t *testing.T) {
 			}
 			want := Repo{Checkout: j(tc.checkout), GitCommonDir: j(tc.common), Worktree: tc.worktree, Remote: tc.remote, Beads: j(tc.beads)}
 			if tc.remote != "" && !strings.HasPrefix(tc.remote, "github.com") && !strings.HasPrefix(tc.remote, "example.com") {
-				want.Remote = j(tc.remote) // a local path
+				want.Remote = filepath.ToSlash(j(tc.remote)) // a local path
 			}
 			if got != want {
 				t.Errorf("Resolve(%s)\n got %+v\nwant %+v", tc.dir, got, want)
@@ -206,9 +212,6 @@ func TestSymlinkedRoute(t *testing.T) {
 }
 
 func TestNormalizeRemote(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the test expects /srv/git/app: a local-path remote comes out with backslashes on Windows; decide what the key should be in merlin-dsj.3")
-	}
 	tests := map[string]string{
 		"git@github.com:acme/app.git":                      "github.com/acme/app",
 		"ssh://git@github.com/acme/app.git":                "github.com/acme/app",
@@ -230,12 +233,19 @@ func TestNormalizeRemote(t *testing.T) {
 		"git@h.example:2222/a/b.git":                       "h.example/2222/a/b",
 		"":                                                 "",
 	}
+	if runtime.GOOS == "windows" { // a drive path is a local path here; elsewhere "C:/..." reads as scp syntax
+		tests[`C:\srv\git\app.git`] = "C:/srv/git/app"
+		tests["C:/srv/git/app.git"] = "C:/srv/git/app"
+		tests["file:///C:/srv/git/app.git"] = "C:/srv/git/app"
+		tests[`\\nas\git\app.git`] = "//nas/git/app"
+	}
 	for in, want := range tests {
 		if got := NormalizeRemote(in); got != want {
 			t.Errorf("NormalizeRemote(%q) = %q, want %q", in, got, want)
 		}
 	}
-	if got := normalizeIn("../app.git", "/srv/repos/x"); got != "/srv/repos/app" {
+	// A relative origin is resolved against the directory of the common dir; the key has "/" on every OS.
+	if got, want := normalizeIn("../app.git", fixtures.Native("/srv/repos/x")), filepath.ToSlash(fixtures.Native("/srv/repos/app")); got != want {
 		t.Errorf("relative origin = %q", got)
 	}
 }
@@ -309,32 +319,32 @@ func TestBeadsDirUnchanged(t *testing.T) {
 }
 
 func TestMigrateVersion1(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
-	}
 	home := t.TempDir()
 	root, _ := filepath.EvalSymlinks(t.TempDir())
 	withHead := filepath.Join(root, "store")
 	write(t, filepath.Join(withHead, "HEAD"), head)
+	// j is a fixture path as a JSON string (backslashes of a Windows path escaped).
+	q := func(p string) string { b, _ := json.Marshal(p); return string(b) }
+	j := func(p string) string { return q(px(p)) }
 	v1 := `{"version":1,"paths":{
-	  "/g/plain":     {"top":"/g/plain","repo":"/g/plain","remote":"https://user:secret@GitHub.com/acme/app.git","beads":"/g/plain/.beads","gone":true},
-	  "/g/plain/sub": {"top":"/g/plain","repo":"/g/plain","gone":true},
-	  "/g/wt":        {"top":"/g/wt","repo":"/g/plain","worktree":true,"remote":"git@github.com:acme/app.git","gone":true},
-	  "/g/bare/main": {"top":"/g/bare/main","repo":"/g/bare/.bare","worktree":true,"gone":true},
-	  "/g/x":         {"repo":"/g/x.git"},
-	  "/g/store":     {"repo":"` + withHead + `"},
-	  "/g/none":      {}
+	  ` + j("/g/plain") + `:     {"top":` + j("/g/plain") + `,"repo":` + j("/g/plain") + `,"remote":"https://user:secret@GitHub.com/acme/app.git","beads":` + j("/g/plain/.beads") + `,"gone":true},
+	  ` + j("/g/plain/sub") + `: {"top":` + j("/g/plain") + `,"repo":` + j("/g/plain") + `,"gone":true},
+	  ` + j("/g/wt") + `:        {"top":` + j("/g/wt") + `,"repo":` + j("/g/plain") + `,"worktree":true,"remote":"git@github.com:acme/app.git","gone":true},
+	  ` + j("/g/bare/main") + `: {"top":` + j("/g/bare/main") + `,"repo":` + j("/g/bare/.bare") + `,"worktree":true,"gone":true},
+	  ` + j("/g/x") + `:         {"repo":` + j("/g/x.git") + `},
+	  ` + j("/g/store") + `:     {"repo":` + q(withHead) + `},
+	  ` + j("/g/none") + `:      {}
 	}}`
 	write(t, filepath.Join(home, FileName), v1)
 	c := Open(home)
 	want := map[string]Repo{
-		"/g/plain":     {Checkout: "/g/plain", GitCommonDir: "/g/plain/.git", Remote: "github.com/acme/app", Beads: "/g/plain/.beads", Gone: true},
-		"/g/plain/sub": {Checkout: "/g/plain", GitCommonDir: "/g/plain/.git", Gone: true},
-		"/g/wt":        {Checkout: "/g/wt", GitCommonDir: "/g/plain/.git", Worktree: true, Remote: "github.com/acme/app", Gone: true},
-		"/g/bare/main": {Checkout: "/g/bare/main", GitCommonDir: "/g/bare/.bare", Worktree: true, Gone: true},
-		"/g/x":         {GitCommonDir: "/g/x.git"},
-		"/g/store":     {GitCommonDir: withHead},
-		"/g/none":      {},
+		px("/g/plain"):     {Checkout: px("/g/plain"), GitCommonDir: px("/g/plain/.git"), Remote: "github.com/acme/app", Beads: px("/g/plain/.beads"), Gone: true},
+		px("/g/plain/sub"): {Checkout: px("/g/plain"), GitCommonDir: px("/g/plain/.git"), Gone: true},
+		px("/g/wt"):        {Checkout: px("/g/wt"), GitCommonDir: px("/g/plain/.git"), Worktree: true, Remote: "github.com/acme/app", Gone: true},
+		px("/g/bare/main"): {Checkout: px("/g/bare/main"), GitCommonDir: px("/g/bare/.bare"), Worktree: true, Gone: true},
+		px("/g/x"):         {GitCommonDir: px("/g/x.git")},
+		px("/g/store"):     {GitCommonDir: withHead},
+		px("/g/none"):      {},
 	}
 	for dir, w := range want {
 		if got, ok := c.Lookup(dir); !ok || got != w {
@@ -351,7 +361,7 @@ func TestMigrateVersion1(t *testing.T) {
 	}
 	// And it reads back as version 2 without being dirty again.
 	c2 := Open(home)
-	if got, _ := c2.Lookup("/g/wt"); got != want["/g/wt"] {
+	if got, _ := c2.Lookup(px("/g/wt")); got != want[px("/g/wt")] {
 		t.Errorf("reload = %+v", got)
 	}
 	if c2.dirty {
@@ -378,14 +388,11 @@ func TestCredentialsNeverStored(t *testing.T) {
 
 // A remote with a port survives Save, Open, Save unchanged, on a live and a gone entry.
 func TestPortRemoteSurvivesReload(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
-	}
 	home := t.TempDir()
 	c := Open(home)
 	c.mu.Lock()
-	c.paths["/g/live"] = Repo{Checkout: "/g/live", GitCommonDir: "/g/live/.git", Remote: "h.example:2222/a/b"}
-	c.paths["/g/gone"] = Repo{Checkout: "/g/gone", GitCommonDir: "/g/gone/.git", Remote: "h.example:2222/a/b", Gone: true}
+	c.paths[px("/g/live")] = Repo{Checkout: px("/g/live"), GitCommonDir: px("/g/live/.git"), Remote: "h.example:2222/a/b"}
+	c.paths[px("/g/gone")] = Repo{Checkout: px("/g/gone"), GitCommonDir: px("/g/gone/.git"), Remote: "h.example:2222/a/b", Gone: true}
 	c.dirty = true
 	c.mu.Unlock()
 	if err := c.Save(); err != nil {
@@ -393,7 +400,7 @@ func TestPortRemoteSurvivesReload(t *testing.T) {
 	}
 	first, _ := os.ReadFile(filepath.Join(home, FileName))
 	c2 := Open(home)
-	for _, d := range []string{"/g/live", "/g/gone"} {
+	for _, d := range []string{px("/g/live"), px("/g/gone")} {
 		if r, _ := c2.Lookup(d); r.Remote != "h.example:2222/a/b" {
 			t.Errorf("%s: remote = %q after reload", d, r.Remote)
 		}

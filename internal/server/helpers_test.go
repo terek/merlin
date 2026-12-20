@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -18,6 +19,13 @@ import (
 	"github.com/terek/merlin/internal/fixtures"
 	"github.com/terek/merlin/internal/model"
 )
+
+// px spells a POSIX-style fixture path for the host (C:\main\x on Windows): the tests look at
+// real directories with package filepath.
+var px = fixtures.Native
+
+// pq is a fixture path as the value of a query parameter.
+func pq(p string) string { return url.QueryEscape(px(p)) }
 
 var (
 	testZone = time.FixedZone("UTC+2", 2*3600)

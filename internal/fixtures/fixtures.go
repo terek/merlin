@@ -7,6 +7,7 @@ package fixtures
 import (
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 // Root returns the absolute path of testdata.
@@ -27,4 +28,15 @@ func ClaudeDir() string {
 // expected figures.
 func PricesFile() string {
 	return filepath.Join(Root(), "prices.json")
+}
+
+// Native spells a POSIX-style fixture path for the host: on Windows "/main/x" becomes
+// `C:\main\x`, which filepath.IsAbs accepts; elsewhere, and for a path that does not start
+// with "/", p is returned as it is. Tests that look at real directories with package filepath
+// use it on every path they feed in or expect out, so one set of fixtures runs on every OS.
+func Native(p string) string {
+	if runtime.GOOS != "windows" || !strings.HasPrefix(p, "/") {
+		return p
+	}
+	return "C:" + filepath.FromSlash(p)
 }

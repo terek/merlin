@@ -1,11 +1,11 @@
 package codex
 
 import (
-	"path"
 	"slices"
 	"strings"
 
 	"github.com/terek/merlin/internal/model"
+	"github.com/terek/merlin/internal/xpath"
 )
 
 // workCall is one FileChange path (edit) or shell command, and the directory it worked in. A
@@ -19,10 +19,10 @@ type workCall struct {
 func workDirs(calls []workCall) []model.WorkDir {
 	by := map[string]*model.WorkDir{}
 	for _, c := range calls {
-		if !path.IsAbs(c.dir) {
+		if !xpath.IsAbs(c.dir) {
 			continue
 		}
-		dir := path.Clean(c.dir)
+		dir := xpath.Clean(c.dir)
 		e := by[dir]
 		if e == nil {
 			e = &model.WorkDir{Dir: dir}

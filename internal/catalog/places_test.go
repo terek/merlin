@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"runtime"
 	"slices"
 	"testing"
 
@@ -13,14 +12,14 @@ import (
 // placesFixture: one repository /r with a bead database (x-e is the parent of x-a), another
 // repository /o with a database of its own (y-z), a worktree of /r, and a non-repository /h.
 func placesFixture() Places {
-	r := repos.Repo{Checkout: "/r", GitCommonDir: "/r/.git", Beads: "/r/.beads"}
-	wt := repos.Repo{Checkout: "/r/.wt/one", GitCommonDir: "/r/.git", Worktree: true, Beads: "/r/.beads"}
+	r := repos.Repo{Checkout: px("/r"), GitCommonDir: px("/r/.git"), Beads: px("/r/.beads")}
+	wt := repos.Repo{Checkout: px("/r/.wt/one"), GitCommonDir: px("/r/.git"), Worktree: true, Beads: px("/r/.beads")}
 	return Places{
-		Repos: map[string]repos.Repo{"/r": r, "/r/src": r, "/r/.wt/one": wt,
-			"/o": {Checkout: "/o", GitCommonDir: "/o/.git", Beads: "/o/.beads"}},
+		Repos: map[string]repos.Repo{px("/r"): r, px("/r/src"): r, px("/r/.wt/one"): wt,
+			px("/o"): {Checkout: px("/o"), GitCommonDir: px("/o/.git"), Beads: px("/o/.beads")}},
 		Beads: []beads.Database{
-			{Key: "db-o", Dirs: []string{"/o/.beads"}, Prefixes: []string{"y"}, Issues: []beads.Issue{{ID: "y-z"}}},
-			{Key: "db-r", Dirs: []string{"/r/.beads"}, Prefixes: []string{"x"}, Issues: []beads.Issue{
+			{Key: "db-o", Dirs: []string{px("/o/.beads")}, Prefixes: []string{"y"}, Issues: []beads.Issue{{ID: "y-z"}}},
+			{Key: "db-r", Dirs: []string{px("/r/.beads")}, Prefixes: []string{"x"}, Issues: []beads.Issue{
 				{ID: "x-a", Parent: "x-e", Title: "A"}, {ID: "x-b", Status: "closed"}, {ID: "x-c"}, {ID: "x-e", Title: "E"},
 			}},
 		},
@@ -28,7 +27,7 @@ func placesFixture() Places {
 }
 
 func ev(min int, agent string, op model.BeadOp, ids ...string) model.BeadEvent {
-	return model.BeadEvent{At: at(min), AgentID: agent, Op: op, IDs: ids, Cwd: "/r", Outcome: model.BeadOK}
+	return model.BeadEvent{At: at(min), AgentID: agent, Op: op, IDs: ids, Cwd: px("/r"), Outcome: model.BeadOK}
 }
 
 // beadSession: main-thread messages of $1 at minutes 0..10, an agent's two of $1 at 3 and 4.
@@ -39,10 +38,10 @@ func beadSession() *model.SessionDigest {
 	for i := 0; i <= 10; i++ {
 		msgs = append(msgs, msgSpec{id: "m" + string(rune('a'+i)), min: i, usd: 1})
 	}
-	d := syn("claude", "s1", "/h", 0, 10, []model.Turn{turn(0, "u0", "go", 0)}, msgs...)
+	d := syn("claude", "s1", px("/h"), 0, 10, []model.Turn{turn(0, "u0", "go", 0)}, msgs...)
 	d.Turns[0].GitBranch = "main"
-	d.Turns[0].FilesTouched = []string{"/r/src/a.go", "/r/src/b.go"}
-	d.Cwds = []string{"/h", "/r/.wt/one"}
+	d.Turns[0].FilesTouched = []string{px("/r/src/a.go"), px("/r/src/b.go")}
+	d.Cwds = []string{px("/h"), px("/r/.wt/one")}
 	for _, m := range []float64{3, 4} {
 		d.Messages = append(d.Messages, model.Message{ID: "g" + string(rune('0'+int(m))), At: at(int(m)), Model: "sonnet", USD: 1, AgentID: "ag"})
 	}
@@ -63,9 +62,6 @@ func beadSession() *model.SessionDigest {
 }
 
 func TestPlacesBeadShares(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
-	}
 	c := New()
 	c.Upsert(beadSession())
 	c.SetPlaces(placesFixture())
@@ -73,10 +69,10 @@ func TestPlacesBeadShares(t *testing.T) {
 	if !ok {
 		t.Fatal("no places")
 	}
-	if p.Repo == nil || p.Repo.Repo != "/r/.git" {
+	if p.Repo == nil || p.Repo.Repo != px("/r/.git") {
 		t.Fatalf("repo = %+v, want /r/.git (most of the work, though it started in /h)", p.Repo)
 	}
-	if !slices.Contains(p.Checkouts, "/r/.wt/one") {
+	if !slices.Contains(p.Checkouts, px("/r/.wt/one")) {
 		t.Errorf("checkouts = %v", p.Checkouts)
 	}
 	got := map[string]float64{}
@@ -103,12 +99,9 @@ func TestPlacesBeadShares(t *testing.T) {
 }
 
 func TestPlacesFiltersAndRollups(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
-	}
 	c := New()
 	c.Upsert(beadSession())
-	other := syn("claude", "s2", "/o", 0, 3, []model.Turn{turn(0, "v0", "hi", 0)}, msgSpec{id: "o1", min: 1, usd: 2})
+	other := syn("claude", "s2", px("/o"), 0, 3, []model.Turn{turn(0, "v0", "hi", 0)}, msgSpec{id: "o1", min: 1, usd: 2})
 	c.Upsert(other)
 	c.SetPlaces(placesFixture())
 
@@ -116,13 +109,13 @@ func TestPlacesFiltersAndRollups(t *testing.T) {
 		f    Filter
 		want int
 	}{
-		{Filter{Repo: "/r/.git"}, 1},
-		{Filter{Repo: "/o/.git"}, 1},
+		{Filter{Repo: px("/r/.git")}, 1},
+		{Filter{Repo: px("/o/.git")}, 1},
 		{Filter{Repo: NoneFilter}, 0},
 		{Filter{Bead: "x-e"}, 1}, // the family: x-a lies below it
 		{Filter{Bead: "y-z"}, 0},
 		{Filter{Branch: "main"}, 1},
-		{Filter{Checkout: "/r/.wt/one", Touched: true}, 1},
+		{Filter{Checkout: px("/r/.wt/one"), Touched: true}, 1},
 	} {
 		if n := len(c.List(tc.f, Liveness{}).Sessions); n != tc.want {
 			t.Errorf("List(%+v) = %d sessions, want %d", tc.f, n, tc.want)
@@ -210,21 +203,18 @@ func TestIDLess(t *testing.T) {
 
 // Worktree is set when the checkout a session counts under is a linked worktree.
 func TestPlacesWorktree(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
-	}
 	c := New()
-	w := syn("claude", "s1", "/r/.wt/one", 0, 10, []model.Turn{turn(0, "u0", "go", 0)})
-	w.Turns[0].FilesTouched = []string{"/r/.wt/one/a.go"}
-	w.Cwds = []string{"/r/.wt/one"}
+	w := syn("claude", "s1", px("/r/.wt/one"), 0, 10, []model.Turn{turn(0, "u0", "go", 0)})
+	w.Turns[0].FilesTouched = []string{px("/r/.wt/one/a.go")}
+	w.Cwds = []string{px("/r/.wt/one")}
 	c.Upsert(w)
 	c.SetPlaces(placesFixture())
 	p, _ := c.Places(key("s1"))
-	if p.Checkout != "/r/.wt/one" || !p.Worktree {
+	if p.Checkout != px("/r/.wt/one") || !p.Worktree {
 		t.Errorf("checkout %q worktree %v, want the linked worktree", p.Checkout, p.Worktree)
 	}
-	d := syn("claude", "s2", "/o", 0, 10, []model.Turn{turn(0, "u0", "go", 0)})
-	d.Cwds = []string{"/o"}
+	d := syn("claude", "s2", px("/o"), 0, 10, []model.Turn{turn(0, "u0", "go", 0)})
+	d.Cwds = []string{px("/o")}
 	c.Upsert(d)
 	if p, _ := c.Places(key("s2")); p.Worktree {
 		t.Errorf("checkout %q is not a linked worktree", p.Checkout)

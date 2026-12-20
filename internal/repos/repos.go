@@ -341,6 +341,10 @@ func normalizeIn(raw, base string) string {
 		if i := strings.Index(rest, "/"); i > 0 {
 			rest = rest[i:]
 		}
+		// file:///C:/srv/x: on Windows the path starts at the drive.
+		if strings.HasPrefix(rest, "/") && filepath.VolumeName(rest[1:]) != "" {
+			rest = rest[1:]
+		}
 		out = localPath(rest, base)
 	case ok:
 		// The authority ends at the first of / ? #; a query or fragment is dropped.
@@ -364,6 +368,9 @@ func beforeQuery(s string) string {
 
 func isScp(s string) bool {
 	if strings.HasPrefix(s, "/") || strings.HasPrefix(s, ".") {
+		return false
+	}
+	if filepath.VolumeName(s) != "" { // C:/srv/x is a path on Windows, as git reads it; never a volume elsewhere
 		return false
 	}
 	colon := strings.Index(s, ":")
@@ -395,6 +402,9 @@ func hostPath(scheme, rest string) string {
 	return host + path
 }
 
+// localPath cleans a local-path remote. The key is spelled with "/" on every OS (/srv/git/app,
+// C:/srv/git/app): remote keys are split on "/" by the callers, and the same repository then has
+// one key whichever way git wrote its path.
 func localPath(p, base string) string {
 	if !filepath.IsAbs(p) && base != "" {
 		p = filepath.Join(base, p)
@@ -402,7 +412,7 @@ func localPath(p, base string) string {
 	if p == "" {
 		return ""
 	}
-	return filepath.Clean(p)
+	return filepath.ToSlash(filepath.Clean(p))
 }
 
 func trimRemote(s string) string {

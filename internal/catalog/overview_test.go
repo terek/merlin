@@ -3,7 +3,6 @@ package catalog
 import (
 	"errors"
 	"reflect"
-	"runtime"
 	"testing"
 	"time"
 
@@ -57,8 +56,8 @@ func dense[T any](l OverviewLane, a []T, n int) []T {
 }
 
 func TestOverviewCopiedMessageCountedOnce(t *testing.T) {
-	p := syn("claude", "p", "/w", 0, 20, []model.Turn{turn(0, "u0", "go", 0)}, msgSpec{"m1", 0, 1, 0}, msgSpec{"m2", 5, 2, 0})
-	c := syn("claude", "c", "/w", 8, 20, []model.Turn{turn(0, "u0", "go", 0)}, msgSpec{"m1", 0, 1, 0}, msgSpec{"m2", 5, 2, 0}, msgSpec{"m3", 10, 4, 0})
+	p := syn("claude", "p", px("/w"), 0, 20, []model.Turn{turn(0, "u0", "go", 0)}, msgSpec{"m1", 0, 1, 0}, msgSpec{"m2", 5, 2, 0})
+	c := syn("claude", "c", px("/w"), 8, 20, []model.Turn{turn(0, "u0", "go", 0)}, msgSpec{"m1", 0, 1, 0}, msgSpec{"m2", 5, 2, 0}, msgSpec{"m3", 10, 4, 0})
 	c.Lineage.ForkedFrom = &model.ForkRef{SessionID: "p", MessageUUID: "u0"}
 	o, err := ovCatalog(p, c).Overview(ovQuery(time.Hour, 3))
 	if err != nil {
@@ -79,7 +78,7 @@ func TestOverviewCopiedMessageCountedOnce(t *testing.T) {
 }
 
 func TestOverviewSlotAlignmentInLocalTime(t *testing.T) {
-	d := syn("claude", "a", "/w", 0, 5, nil, msgSpec{"m1", 0, 1, 0})
+	d := syn("claude", "a", px("/w"), 0, 5, nil, msgSpec{"m1", 0, 1, 0})
 	c := ovCatalog(d)
 	// 10:00Z is 15:30 local on Oct 1; the range ends 10:00Z the next day.
 	q := OverviewQuery{From: at(0), To: at(24 * 60)}
@@ -124,7 +123,7 @@ func TestOverviewSlotAlignmentInLocalTime(t *testing.T) {
 }
 
 func TestOverviewDefaultSlot(t *testing.T) {
-	c := ovCatalog(syn("claude", "a", "/w", 0, 5, nil, msgSpec{"m1", 0, 1, 0}))
+	c := ovCatalog(syn("claude", "a", px("/w"), 0, 5, nil, msgSpec{"m1", 0, 1, 0}))
 	for _, tc := range []struct {
 		days int
 		slot string
@@ -140,7 +139,7 @@ func TestOverviewDefaultSlot(t *testing.T) {
 }
 
 func TestOverviewErrors(t *testing.T) {
-	c := ovCatalog(syn("claude", "a", "/w", 0, 5, nil, msgSpec{"m1", 0, 1, 0}))
+	c := ovCatalog(syn("claude", "a", px("/w"), 0, 5, nil, msgSpec{"m1", 0, 1, 0}))
 	for name, q := range map[string]OverviewQuery{
 		"bad slot":   {From: at(0), To: at(60), Slot: 7 * time.Minute},
 		"too many":   {From: at(0).AddDate(-10, 0, 0), To: at(0), Slot: 15 * time.Minute},
@@ -156,12 +155,12 @@ func TestOverviewErrors(t *testing.T) {
 }
 
 func TestOverviewContext(t *testing.T) {
-	a := syn("claude", "a", "/w", 0, 20, nil)
+	a := syn("claude", "a", px("/w"), 0, 20, nil)
 	msg(a, "a1", 0, 1, "", model.Tokens{Input: 1000, CacheRead: 9000})
 	msg(a, "a2", 10, 1, "", model.Tokens{Input: 10000, CacheWrite5m: 5000, CacheWrite1h: 5000, Output: 99999})
 	msg(a, "a3", 11, 2, "ag1", model.Tokens{Input: 50000}) // an agent: its context is not the session's
 	msg(a, "a4", 70, 1, "", model.Tokens{Input: 3})        // slot 1
-	b := syn("claude", "b", "/w", 5, 20, nil)
+	b := syn("claude", "b", px("/w"), 5, 20, nil)
 	msg(b, "b1", 5, 0.5, "", model.Tokens{CacheRead: 7000})
 	o, err := ovCatalog(a, b).Overview(ovQuery(time.Hour, 3))
 	if err != nil {
@@ -184,7 +183,7 @@ func TestOverviewContext(t *testing.T) {
 
 func TestOverviewSpansTurnsAgents(t *testing.T) {
 	zero, one := 0, 1
-	p := syn("claude", "p", "/w", 0, 90, []model.Turn{turn(0, "u0", "go", 0), turn(1, "u1", "more", 20)}, msgSpec{"m1", 0, 1, 0})
+	p := syn("claude", "p", px("/w"), 0, 90, []model.Turn{turn(0, "u0", "go", 0), turn(1, "u1", "more", 20)}, msgSpec{"m1", 0, 1, 0})
 	p.Agents = []model.Agent{
 		{ID: "a1", Kind: model.AgentSubagent, StartedAt: at(1), EndedAt: at(4), SpawnTurn: &zero},
 		{ID: "a2", Kind: model.AgentSubagent, StartedAt: at(2), EndedAt: at(3), SpawnTurn: &zero},
@@ -202,7 +201,7 @@ func TestOverviewSpansTurnsAgents(t *testing.T) {
 	p.Agents[1].Compactions = []model.Compaction{{At: at(9), Summary: "s5", Call: &model.CompactionCall{Cache: model.CacheWarm}}}
 	// The child copies the parent's first turn (and its agents and compactions) and adds
 	// its own: a fork, since the parent goes on.
-	c := syn("claude", "c", "/w", 65, 90, []model.Turn{turn(0, "u0", "go", 0), turn(1, "u2", "mine", 65)}, msgSpec{"m1", 0, 1, 0})
+	c := syn("claude", "c", px("/w"), 65, 90, []model.Turn{turn(0, "u0", "go", 0), turn(1, "u2", "mine", 65)}, msgSpec{"m1", 0, 1, 0})
 	c.Lineage.ForkedFrom = &model.ForkRef{SessionID: "p", MessageUUID: "u0"}
 	msg(c, "c2", 66, 3, "", model.Tokens{Input: 5})
 	c.Agents = []model.Agent{
@@ -268,7 +267,7 @@ func ovAgent(id string, kind model.AgentKind, start, end int, turn *int) model.A
 
 func TestOverviewSpanPerAgent(t *testing.T) {
 	zero, one := 0, 1
-	p := syn("claude", "p", "/w", 0, 60, []model.Turn{turn(0, "u0", "go", 0), turn(1, "u1", "more", 30)}, msgSpec{"m1", 0, 1, 0})
+	p := syn("claude", "p", px("/w"), 0, 60, []model.Turn{turn(0, "u0", "go", 0), turn(1, "u1", "more", 30)}, msgSpec{"m1", 0, 1, 0})
 	p.Agents = []model.Agent{
 		ovAgent("s1", model.AgentSubagent, 1, 5, &zero),
 		ovAgent("s2", model.AgentSubagent, 2, 6, &zero),
@@ -332,11 +331,11 @@ func TestOverviewSpanPerAgent(t *testing.T) {
 }
 
 func TestOverviewContinuationSpanAndLanes(t *testing.T) {
-	p := syn("claude", "p", "/w", 0, 30, []model.Turn{turn(0, "u0", "go", 0)}, msgSpec{"m1", 0, 1, 0})
+	p := syn("claude", "p", px("/w"), 0, 30, []model.Turn{turn(0, "u0", "go", 0)}, msgSpec{"m1", 0, 1, 0})
 	zero := 0
 	p.Agents = []model.Agent{ovAgent("s1", model.AgentSubagent, 1, 3, &zero)}
 	// c copies p's only turn and message, and p does not go on: a continuation.
-	c := syn("claude", "c", "/w", 40, 90, []model.Turn{turn(0, "u0", "go", 0), turn(1, "u9", "go on", 40)}, msgSpec{"m1", 0, 1, 0})
+	c := syn("claude", "c", px("/w"), 40, 90, []model.Turn{turn(0, "u0", "go", 0), turn(1, "u9", "go on", 40)}, msgSpec{"m1", 0, 1, 0})
 	msg(c, "c1", 41, 1, "", model.Tokens{Input: 200})
 	cat := ovCatalog(p, c)
 	if info, _ := cat.Session(c.Key()); info.Parent == nil || info.Parent.Kind != LinkContinuation {
@@ -367,7 +366,7 @@ func TestOverviewContinuationSpanAndLanes(t *testing.T) {
 
 func TestOverviewHeldContext(t *testing.T) {
 	hold := func(next int) Overview {
-		a := syn("claude", "a", "/w", 0, 60, nil)
+		a := syn("claude", "a", px("/w"), 0, 60, nil)
 		msg(a, "a1", 0, 1, "", model.Tokens{Input: 5000})
 		msg(a, "a2", next, 1, "", model.Tokens{Input: 100})
 		o, err := ovCatalog(a).Overview(OverviewQuery{From: at(0), To: at(15), Slot: time.Minute})
@@ -394,7 +393,7 @@ func TestOverviewHeldContext(t *testing.T) {
 		t.Errorf("next at 10:20: %v", got)
 	}
 	// A call before the range holds into it.
-	a := syn("claude", "a", "/w", 0, 60, nil)
+	a := syn("claude", "a", px("/w"), 0, 60, nil)
 	msg(a, "a1", 0, 1, "", model.Tokens{Input: 7000})
 	msg(a, "a2", 3, 1, "", model.Tokens{Input: 10})
 	o, _ = ovCatalog(a).Overview(OverviewQuery{From: at(2), To: at(6), Slot: time.Minute})
@@ -404,7 +403,7 @@ func TestOverviewHeldContext(t *testing.T) {
 }
 
 func TestOverviewFineSlots(t *testing.T) {
-	c := ovCatalog(syn("claude", "a", "/w", 0, 5, nil, msgSpec{"m1", 0, 1, 0}))
+	c := ovCatalog(syn("claude", "a", px("/w"), 0, 5, nil, msgSpec{"m1", 0, 1, 0}))
 	for _, tc := range []struct {
 		slot time.Duration
 		name string
@@ -426,8 +425,8 @@ func TestOverviewFineSlots(t *testing.T) {
 }
 
 func TestOverviewScriptedApart(t *testing.T) {
-	a := syn("claude", "a", "/w", 0, 5, nil, msgSpec{"m1", 0, 1, 0})
-	s := syn("claude", "s", "/w", 0, 5, nil, msgSpec{"s1", 0, 0.25, 0}, msgSpec{"s2", 70, 0.5, 0})
+	a := syn("claude", "a", px("/w"), 0, 5, nil, msgSpec{"m1", 0, 1, 0})
+	s := syn("claude", "s", px("/w"), 0, 5, nil, msgSpec{"s1", 0, 0.25, 0}, msgSpec{"s2", 70, 0.5, 0})
 	s.Kind = model.KindSDK
 	o, err := ovCatalog(a, s).Overview(ovQuery(time.Hour, 3))
 	if err != nil {
@@ -442,12 +441,12 @@ func TestOverviewScriptedApart(t *testing.T) {
 }
 
 func TestOverviewLanesOrder(t *testing.T) {
-	a := syn("claude", "a", "/w", 20, 30, nil, msgSpec{"a1", 20, 1, 0})
-	b := syn("claude", "b", "/w", 0, 30, nil, msgSpec{"b1", 0, 2, 0})
-	d := syn("claude", "d", "/x", 0, 30, nil, msgSpec{"d1", 0, 5, 0})
-	e := syn("claude", "e", "/y", 0, 30, nil, msgSpec{"e1", 0, 5, 0})
-	old := syn("claude", "old", "/w", -600, -590, nil, msgSpec{"o1", -600, 9, 0}) // outside the range
-	s := syn("claude", "s", "/w", 0, 5, nil, msgSpec{"s1", 0, 7, 0})
+	a := syn("claude", "a", px("/w"), 20, 30, nil, msgSpec{"a1", 20, 1, 0})
+	b := syn("claude", "b", px("/w"), 0, 30, nil, msgSpec{"b1", 0, 2, 0})
+	d := syn("claude", "d", px("/x"), 0, 30, nil, msgSpec{"d1", 0, 5, 0})
+	e := syn("claude", "e", px("/y"), 0, 30, nil, msgSpec{"e1", 0, 5, 0})
+	old := syn("claude", "old", px("/w"), -600, -590, nil, msgSpec{"o1", -600, 9, 0}) // outside the range
+	s := syn("claude", "s", px("/w"), 0, 5, nil, msgSpec{"s1", 0, 7, 0})
 	s.Kind = model.KindSDK
 	o, err := ovCatalog(a, b, d, e, old, s).Overview(ovQuery(time.Hour, 2))
 	if err != nil {
@@ -463,7 +462,7 @@ func TestOverviewLanesOrder(t *testing.T) {
 	}
 	l := o.Lanes[2]
 	wantNear(t, "lane usd", l.USD, 2)
-	if l.Dir != "/w" || len(l.Context) != 1 || len(l.Active) != 1 || len(l.Idle) != 1 || l.Spans == nil || l.Title == "" || l.StartedAt.IsZero() {
+	if l.Dir != px("/w") || len(l.Context) != 1 || len(l.Active) != 1 || len(l.Idle) != 1 || l.Spans == nil || l.Title == "" || l.StartedAt.IsZero() {
 		t.Errorf("lane = %+v", l)
 	}
 	// No lanes is an empty list, not null.
@@ -474,22 +473,19 @@ func TestOverviewLanesOrder(t *testing.T) {
 }
 
 func TestOverviewLanePlaces(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
-	}
 	// s starts in /main and edits mostly in a worktree; x works in no repository.
-	sd := locSession("s", "/main", wd("/main", 1, 9), wd("/main/.wt/a", 5, 0))
-	x := locSession("x", "/scratch", wd("/scratch", 3, 0))
+	sd := locSession("s", px("/main"), wd(px("/main"), 1, 9), wd(px("/main/.wt/a"), 5, 0))
+	x := locSession("x", px("/scratch"), wd(px("/scratch"), 3, 0))
 	c := ovCatalog(sd, x)
 	c.SetPlaces(locFixture())
 	o, err := c.Overview(ovQuery(time.Hour, 2))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l := laneOf(t, o, "s"); l.Dir != "/main" || l.Checkout != "/main/.wt/a" || l.Repo != rMain || l.Remote != "example.com/main" {
+	if l := laneOf(t, o, "s"); l.Dir != px("/main") || l.Checkout != px("/main/.wt/a") || l.Repo != rMain || l.Remote != "example.com/main" {
 		t.Errorf("s: dir %q checkout %q repo %q remote %q", l.Dir, l.Checkout, l.Repo, l.Remote)
 	}
-	if l := laneOf(t, o, "x"); l.Dir != "/scratch" || l.Checkout != "" || l.Repo != "" || l.Remote != "" {
+	if l := laneOf(t, o, "x"); l.Dir != px("/scratch") || l.Checkout != "" || l.Repo != "" || l.Remote != "" {
 		t.Errorf("x: dir %q checkout %q repo %q remote %q", l.Dir, l.Checkout, l.Repo, l.Remote)
 	}
 }
@@ -497,13 +493,13 @@ func TestOverviewLanePlaces(t *testing.T) {
 func TestOverviewIdleContext(t *testing.T) {
 	// Calls at minutes 0 (5000), 10 (200), 130 (300), 140 (400), 145 (50): the gap of 10 minutes
 	// is idle, that of 2 hours holds nothing, 10 minutes is idle again, 5 minutes is context.
-	a := syn("claude", "a", "/w", 0, 150, nil)
+	a := syn("claude", "a", px("/w"), 0, 150, nil)
 	msg(a, "a1", 0, 1, "", model.Tokens{Input: 5000})
 	msg(a, "a2", 10, 1, "", model.Tokens{Input: 200})
 	msg(a, "a3", 130, 1, "", model.Tokens{Input: 300})
 	msg(a, "a4", 140, 1, "", model.Tokens{Input: 400})
 	msg(a, "a5", 145, 1, "", model.Tokens{Input: 50})
-	b := syn("claude", "b", "/w", 0, 150, nil)
+	b := syn("claude", "b", px("/w"), 0, 150, nil)
 	msg(b, "b1", 0, 1, "", model.Tokens{Input: 70})
 	msg(b, "b2", 30, 1, "", model.Tokens{Input: 1})
 	o, err := ovCatalog(a, b).Overview(OverviewQuery{From: at(0), To: at(150), Slot: 5 * time.Minute})
@@ -559,7 +555,7 @@ func TestOverviewIdleContext(t *testing.T) {
 }
 
 func TestOverviewLaneTrimming(t *testing.T) {
-	a := syn("claude", "a", "/w", 0, 200, nil)
+	a := syn("claude", "a", px("/w"), 0, 200, nil)
 	msg(a, "a1", 62, 1, "", model.Tokens{Input: 900}) // slot 2 of 1h slots from 09:30Z... see below
 	msg(a, "a2", 70, 1, "", model.Tokens{Input: 100})
 	o, err := ovCatalog(a).Overview(OverviewQuery{From: ovFrom, To: ovFrom.Add(8 * time.Hour), Slot: time.Hour})
@@ -576,7 +572,7 @@ func TestOverviewLaneTrimming(t *testing.T) {
 		t.Errorf("lane: %+v", l)
 	}
 	// Idle that runs into later slots extends the lane's arrays.
-	b := syn("claude", "b", "/w", 0, 200, nil)
+	b := syn("claude", "b", px("/w"), 0, 200, nil)
 	msg(b, "b1", 5, 1, "", model.Tokens{Input: 900})
 	msg(b, "b2", 125, 1, "", model.Tokens{Input: 100}) // 2 h later: nothing held
 	msg(b, "b3", 160, 1, "", model.Tokens{Input: 100}) // 35 min after b2: idle
@@ -593,21 +589,21 @@ func TestOverviewLaneTrimming(t *testing.T) {
 // chains (the bead and its parents up to the last one the databases know) of those beads.
 func TestOverviewLaneBeadAndChains(t *testing.T) {
 	create := func(min int, id, title, parent string) model.BeadEvent {
-		e := bev(min, "", model.BeadCreate, "/w", id)
+		e := bev(min, "", model.BeadCreate, px("/w"), id)
 		e.Title, e.Parent = title, parent
 		return e
 	}
 	// s1 works on a grandchild (parent acme-c1, whose parent acme-r0 is a title-less implied root)
-	s1 := oneMsgSession("s1", "/w", 1, 0, 1, 2)
+	s1 := oneMsgSession("s1", px("/w"), 1, 0, 1, 2)
 	s1.Beads = []model.BeadEvent{
 		create(0, "acme-c1", "Child task", "acme-r0"),
 		create(0, "acme-c1.1", "Grandchild", "acme-c1"),
-		bev(1, "", model.BeadClaim, "/w", "acme-c1.1"),
+		bev(1, "", model.BeadClaim, px("/w"), "acme-c1.1"),
 	}
 	// s2 claims a parent-less bead and a child bead: the larger share decides
-	s2 := oneMsgSession("s2", "/w", 1, 5, 6, 7)
-	s2.Beads = []model.BeadEvent{create(5, "other-a1", "Alone", ""), bev(6, "", model.BeadClaim, "/w", "other-a1")}
-	s3 := oneMsgSession("s3", "/w", 1, 10, 11) // no bead
+	s2 := oneMsgSession("s2", px("/w"), 1, 5, 6, 7)
+	s2.Beads = []model.BeadEvent{create(5, "other-a1", "Alone", ""), bev(6, "", model.BeadClaim, px("/w"), "other-a1")}
+	s3 := oneMsgSession("s3", px("/w"), 1, 10, 11) // no bead
 	c := ovCatalog(s1, s2, s3)
 	c.SetPlaces(Places{})
 	o, err := c.Overview(ovQuery(time.Hour, 3))
@@ -648,7 +644,7 @@ func TestOverviewLaneBeadAndChains(t *testing.T) {
 // A truncated message outside every reported window adds its estimated missing output to the lane: it is in the
 // session's own cost, so the lane and /api/cost agree. Inside a window the reported total covers it.
 func TestOverviewLaneCountsTheEstimateOfATruncatedMessage(t *testing.T) {
-	d := syn("claude", "est", "/p/est", 0, 60, []model.Turn{turn(0, "ue", "go", 0)}, msgSpec{"e1", 5, 1, 0}, msgSpec{"e2", 10, 2, 0})
+	d := syn("claude", "est", px("/p/est"), 0, 60, []model.Turn{turn(0, "ue", "go", 0)}, msgSpec{"e1", 5, 1, 0}, msgSpec{"e2", 10, 2, 0})
 	d.Messages[1].Truncated, d.Messages[1].EstimatedUSD = true, 0.5
 	c := ovCatalog(d)
 	o, err := c.Overview(ovQuery(time.Hour, 3))
@@ -658,7 +654,7 @@ func TestOverviewLaneCountsTheEstimateOfATruncatedMessage(t *testing.T) {
 	wantNear(t, "lane usd", laneOf(t, o, "est").USD, 3.5)
 	wantNear(t, "session best cost", c.Rollup(Filter{})[0].TotalUSD, 3.5)
 
-	d2 := syn("claude", "win", "/p/win", 0, 60, []model.Turn{turn(0, "uw", "go", 0)}, msgSpec{"w1", 5, 1, 0}, msgSpec{"w2", 10, 2, 0})
+	d2 := syn("claude", "win", px("/p/win"), 0, 60, []model.Turn{turn(0, "uw", "go", 0)}, msgSpec{"w1", 5, 1, 0}, msgSpec{"w2", 10, 2, 0})
 	d2.Messages[1].Truncated, d2.Messages[1].EstimatedUSD = true, 0.5
 	withWindows(d2, window(0, 30, 3.2))
 	c2 := ovCatalog(d2)

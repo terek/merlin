@@ -2,13 +2,13 @@ package digest
 
 import (
 	"encoding/json"
-	"path"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/terek/merlin/internal/claude/transcript"
 	"github.com/terek/merlin/internal/model"
+	"github.com/terek/merlin/internal/xpath"
 )
 
 // uniq is an ordered set of strings: first appearance order, empty strings ignored.
@@ -119,7 +119,7 @@ func (w workSet) add(c workCall) {
 	if !c.abs {
 		return
 	}
-	dir := path.Clean(c.dir)
+	dir := xpath.Clean(c.dir)
 	e := w[dir]
 	if e == nil {
 		e = &model.WorkDir{Dir: dir}

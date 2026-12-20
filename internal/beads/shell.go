@@ -1,9 +1,10 @@
 package beads
 
 import (
-	"path"
 	"slices"
 	"strings"
+
+	"github.com/terek/merlin/internal/xpath"
 )
 
 // command is one simple command of a script: its words, without leading keywords, variable
@@ -21,7 +22,8 @@ type command struct {
 func commands(script, cwd string) []command {
 	l := &lexer{s: script}
 	l.run(0)
-	home := homeOf(cwd)
+	startCwd := cwd // the session's own directory: it says whether /c/... is a Git Bash drive
+	home := xpath.Home(cwd)
 	var out []command
 	for _, words := range expandLoops(l.cmds) {
 		words = strip(words)
@@ -30,7 +32,7 @@ func commands(script, cwd string) []command {
 		}
 		switch words[0] {
 		case "cd", "pushd":
-			cwd = chdir(cwd, home, words[1:])
+			cwd = chdir(cwd, home, startCwd, words[1:])
 			continue
 		}
 		out = append(out, command{words: words, cwd: cwd})
@@ -95,25 +97,9 @@ func expandLoops(cmds [][]string) [][]string {
 	return out
 }
 
-// homeOf is the home directory a working directory is under (/Users/<name>, /home/<name>,
-// /root), "" when it is under none. The digest may not read $HOME: it must depend on the
-// session's files only.
-func homeOf(dir string) string {
-	for _, base := range []string{"/Users/", "/home/"} {
-		if rest, ok := strings.CutPrefix(dir, base); ok {
-			if name, _, _ := strings.Cut(rest, "/"); name != "" {
-				return base + name
-			}
-		}
-	}
-	if dir == "/root" || strings.HasPrefix(dir, "/root/") {
-		return "/root"
-	}
-	return ""
-}
-
 // chdir is the directory after `cd args` from dir; "" when it cannot be known. home expands ~.
-func chdir(dir, home string, args []string) string {
+// start is the directory the script started in: a Windows one makes /c/Users/dev mean C:\Users\dev.
+func chdir(dir, home, start string, args []string) string {
 	for len(args) > 0 && strings.HasPrefix(args[0], "-") && args[0] != "-" {
 		args = args[1:]
 	}
@@ -127,10 +113,10 @@ func chdir(dir, home string, args []string) string {
 	switch {
 	case strings.Contains(t, "$") || strings.HasPrefix(t, "~") || t == "-":
 		return ""
-	case strings.HasPrefix(t, "/"):
-		return path.Clean(t)
+	case xpath.IsAbs(xpath.FromGitBash(t, start)):
+		return xpath.Clean(xpath.FromGitBash(t, start))
 	case dir != "":
-		return path.Join(dir, t)
+		return xpath.Join(dir, t)
 	}
 	return ""
 }
