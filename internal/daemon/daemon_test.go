@@ -267,15 +267,15 @@ func TestAppendUpdatesWithoutHook(t *testing.T) {
 	if d == nil || d.Source[0].Size != want && r.storedSize() != want {
 		t.Errorf("catalog digest not updated")
 	}
-	var saw bool
-	for len(sub) > 0 {
-		if ev := <-sub; ev.Kind == engine.Written && ev.Ref == r.ref() {
-			saw = true
+	// The event is published after the digest is stored, so it may still be on its way.
+	eventually(t, "a Written event on the bus", func() bool {
+		for len(sub) > 0 {
+			if ev := <-sub; ev.Kind == engine.Written && ev.Ref == r.ref() {
+				return true
+			}
 		}
-	}
-	if !saw {
-		t.Error("no Written event on the bus")
-	}
+		return false
+	})
 }
 
 func TestStopHookIsImmediate(t *testing.T) {
