@@ -67,6 +67,15 @@ type counting struct {
 	*claude.Harness
 	builds atomic.Int64
 	gate   chan struct{} // if set, Build blocks until it is closed
+	live   atomic.Bool   // the plain session counts as running, as if the registry listed it
+}
+
+func (c *counting) LiveSessions() ([]harness.SessionRef, error) {
+	refs, err := c.Harness.LiveSessions()
+	if c.live.Load() {
+		refs = append(refs, harness.SessionRef{ID: plainID, ProjectKey: plainProj})
+	}
+	return refs, err
 }
 
 func (c *counting) Build(s harness.Session) (*model.SessionDigest, error) {
@@ -650,6 +659,7 @@ func TestLeavingTheLiveSetRebuildsFromScratch(t *testing.T) {
 	r := newRig(t, "", "", func(o *daemon.Options) {
 		o.PollInterval, o.Debounce, o.LiveWindow = 10*time.Millisecond, 20*time.Millisecond, 600*time.Millisecond
 	})
+	r.h.live.Store(true) // until the test lets it go: a slow machine can take longer than the live window
 	r.start()
 	eventually(t, "initial index", r.indexed)
 
@@ -681,7 +691,8 @@ func TestLeavingTheLiveSetRebuildsFromScratch(t *testing.T) {
 		t.Fatal("test bug: the edit should be invisible to the incremental build")
 	}
 
-	// The session goes quiet; after the live window it leaves the set and is rebuilt.
+	// The session ends and goes quiet; after the live window it leaves the set and is rebuilt.
+	r.h.live.Store(false)
 	eventually(t, "full rebuild after leaving the live set", func() bool {
 		return r.fullMatches()
 	})
