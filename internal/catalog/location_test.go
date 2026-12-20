@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"reflect"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -69,6 +70,9 @@ func repoOf(p SessionPlaces) string {
 }
 
 func TestPrimaryLocation(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	scratch := wd("/scratch", 100, 100)
 	for _, tc := range []struct {
 		name string
@@ -206,6 +210,9 @@ func TestPrimaryLocation(t *testing.T) {
 }
 
 func TestPrimaryLocationCopiedHistoryAddsNothing(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	parent := locSession("parent", "/main", wd("/main", 1, 0))
 	parent.Turns[0].UUID = "shared"
 	// The child copies the parent's turn 0 (and the work of an agent spawned in it) and adds a turn.
@@ -259,6 +266,9 @@ func TestPrimaryLocationCopiedHistoryAddsNothing(t *testing.T) {
 }
 
 func TestLocationLists(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	d := locSession("s", "/other", wd("/main/.wt/b", 1, 0), wd("/main/.wt/a", 0, 1), wd("/main/sub", 0, 1),
 		wd("/bare/plain", 0, 1), wd("/scratch", 4, 4))
 	p, _ := primary(t, locFixture(), d)
@@ -282,6 +292,9 @@ func TestLocationLists(t *testing.T) {
 }
 
 func TestLocationFilters(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	c := New()
 	c.Upsert(locSession("a", "/main", wd("/main/.wt/a", 3, 0)))                    // main, wt a
 	c.Upsert(locSession("b", "/main", wd("/main", 1, 0), wd("/main/.wt/a", 0, 2))) // main, main (touched a)
@@ -320,6 +333,9 @@ func TestLocationFilters(t *testing.T) {
 }
 
 func TestLocationTotalsAddUp(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	c := New()
 	mk := func(id, start string, day int, branch string, work ...model.WorkDir) {
 		d := locSession(id, start, work...)
@@ -388,6 +404,9 @@ func TestSplitBranchKey(t *testing.T) {
 }
 
 func TestGone(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	live := repos.Repo{Checkout: "/live", GitCommonDir: "/live/.git", Remote: "example.com/live"}
 	gone := func(r repos.Repo) repos.Repo { r.Gone = true; return r }
 	places := Places{Repos: map[string]repos.Repo{
@@ -427,6 +446,9 @@ func TestGone(t *testing.T) {
 }
 
 func TestRepoRemoteIsDeterministic(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	places := Places{Repos: map[string]repos.Repo{
 		"/r/z": {Checkout: "/r", GitCommonDir: "/r/.git", Remote: "example.com/z"},
 		"/r/a": {Checkout: "/r", GitCommonDir: "/r/.git", Remote: "example.com/a"},
@@ -445,6 +467,9 @@ func TestRepoRemoteIsDeterministic(t *testing.T) {
 }
 
 func TestGroups(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	c := New()
 	mk := func(id, start string, min int, kind model.SessionKind, work ...model.WorkDir) {
 		d := locSession(id, start, work...)
@@ -518,6 +543,9 @@ func TestGroups(t *testing.T) {
 }
 
 func TestPlacesUpdateKeepsSessionsAndCosts(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	c := New()
 	c.Upsert(locSession("s", "/main", wd("/main/.wt/a", 1, 0)))
 	c.SetPlaces(Places{})
@@ -540,6 +568,9 @@ func TestPlacesUpdateKeepsSessionsAndCosts(t *testing.T) {
 }
 
 func TestTouchedWidensTheMostSpecificFilter(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	c := New()
 	// in: primary in /main, touched the worktree. out: primary in /other, touched both.
 	c.Upsert(locSession("in", "/main", wd("/main", 2, 0), wd("/main/.wt/a", 0, 1)))

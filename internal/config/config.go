@@ -16,10 +16,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/terek/merlin/internal/fsx"
 	"github.com/terek/merlin/internal/pricing"
 )
 
@@ -72,7 +72,7 @@ func Default() Config { return Config{AutoUpgrade: UpgradeOff} }
 func Load(home string) (Config, []string) {
 	c := Default()
 	path := filepath.Join(home, FileName)
-	b, err := os.ReadFile(path)
+	b, err := fsx.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return c, nil
 	}

@@ -139,7 +139,7 @@ func (s *Store) Read(r Ref) (*model.SessionDigest, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	b, err := os.ReadFile(p)
+	b, err := fsx.ReadFile(p)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, false, nil
 	}
@@ -169,7 +169,7 @@ func (s *Store) ReadHeader(r Ref) (*Header, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	f, err := os.Open(p)
+	f, err := fsx.Open(p)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, false, nil
 	}
@@ -410,7 +410,7 @@ func (s *Store) ReadProject(harness, projectKey string, v any) (bool, error) {
 		return false, err
 	}
 	p := filepath.Join(dir, "project.json")
-	b, err := os.ReadFile(p)
+	b, err := fsx.ReadFile(p)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}

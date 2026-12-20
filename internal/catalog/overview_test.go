@@ -3,6 +3,7 @@ package catalog
 import (
 	"errors"
 	"reflect"
+	"runtime"
 	"testing"
 	"time"
 
@@ -473,6 +474,9 @@ func TestOverviewLanesOrder(t *testing.T) {
 }
 
 func TestOverviewLanePlaces(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	// s starts in /main and edits mostly in a worktree; x works in no repository.
 	sd := locSession("s", "/main", wd("/main", 1, 9), wd("/main/.wt/a", 5, 0))
 	x := locSession("x", "/scratch", wd("/scratch", 3, 0))

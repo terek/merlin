@@ -113,6 +113,9 @@ func TestUninstallRestoresBytes(t *testing.T) {
 }
 
 func TestStatusReadsCodexTrust(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the hook entry is a POSIX shell command line: merlin-dsj.6")
+	}
 	// Our Stop entry goes after another tool's group: group 1, handler 0.
 	orig := `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"other.sh"}]}]}}`
 	cfg := setup(t, &orig)

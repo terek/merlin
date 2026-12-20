@@ -145,6 +145,9 @@ func TestInstallTwiceEqualsOnce(t *testing.T) {
 }
 
 func TestPartialInstallAddsOnlyMissing(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the hook entry is a POSIX shell command line: merlin-dsj.6")
+	}
 	cfg := setup(t, nil)
 	partial := `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":` + quote(cfg.ScriptPath()) + `,"timeout":2}]}]}}`
 	if err := os.WriteFile(cfg.SettingsPath(), []byte(partial), 0o600); err != nil {
@@ -230,6 +233,9 @@ func TestInvalidSettingsRefused(t *testing.T) {
 }
 
 func TestStatus(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the hook entry is a POSIX shell command line: merlin-dsj.6")
+	}
 	s := fixture
 	cfg := setup(t, &s)
 	sts, err := Status(cfg)

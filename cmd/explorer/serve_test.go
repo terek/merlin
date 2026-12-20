@@ -12,7 +12,6 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -114,6 +113,7 @@ func startServeEnv(t *testing.T, env []string, home, cfg string, extra ...string
 	args := append([]string{"serve", "--port", fmt.Sprint(port)}, extra...)
 	cmd := exec.Command(binary(t), args...)
 	cmd.Env = isolatedEnv(t, append([]string{"MERLIN_HOME=" + home, "CLAUDE_CONFIG_DIR=" + cfg}, env...)...)
+	prepareStoppable(cmd)
 	p := &serveProc{cmd: cmd, stderr: &bytes.Buffer{}, port: port}
 	cmd.Stderr = p.stderr
 	if err := cmd.Start(); err != nil {
@@ -135,15 +135,7 @@ func startServeEnv(t *testing.T, env []string, home, cfg string, extra ...string
 
 func (p *serveProc) terminate(t *testing.T) int {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		// Windows has no SIGTERM to send to another process. The process is killed, so
-		// the clean-shutdown half of these tests is not covered there yet.
-		t.Log("windows: no SIGTERM; killing serve instead of asking it to stop")
-		p.cmd.Process.Kill()
-		p.cmd.Wait()
-		return 0
-	}
-	if err := p.cmd.Process.Signal(syscall.SIGTERM); err != nil {
+	if err := requestStop(p.cmd.Process); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
@@ -158,7 +150,7 @@ func (p *serveProc) terminate(t *testing.T) int {
 		}
 		t.Fatal(err)
 	case <-time.After(20 * time.Second):
-		t.Fatal("serve did not exit after SIGTERM")
+		t.Fatal("serve did not exit after the stop request")
 	}
 	return -1
 }

@@ -1,14 +1,18 @@
 package fsx
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 )
 
 // A file replaced again and again while goroutines open and read it: every read sees a whole
-// old or whole new version, and no replacement fails. On Windows this is what the retry is for.
+// old or whole new version, and no replacement fails. On Windows this is
+// what the POSIX rename and the sharing open are for.
 func TestRenameWhileRead(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "state.json")
@@ -35,7 +39,7 @@ func TestRenameWhileRead(t *testing.T) {
 					return
 				default:
 				}
-				b, err := os.ReadFile(path)
+				b, err := ReadFile(path)
 				if err != nil {
 					errs <- "read: " + err.Error()
 					return
@@ -67,5 +71,16 @@ func TestRenameWhileRead(t *testing.T) {
 	close(errs)
 	for e := range errs {
 		t.Error(e)
+	}
+}
+
+func TestReadFileMissingIsPromptNotExist(t *testing.T) {
+	start := time.Now()
+	_, err := ReadFile(filepath.Join(t.TempDir(), "nope.json"))
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("err = %v, want not exist", err)
+	}
+	if d := time.Since(start); d > 200*time.Millisecond {
+		t.Errorf("a missing file took %v", d)
 	}
 }

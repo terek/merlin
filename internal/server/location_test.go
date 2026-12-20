@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"net/http"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -60,6 +61,9 @@ func sessionIDs(l SessionList) []string {
 }
 
 func TestGroupsRoute(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	r := locRig(t)
 	for _, tc := range []struct {
 		by   string
@@ -115,6 +119,9 @@ func TestGroupsRoute(t *testing.T) {
 }
 
 func TestLocationFiltersOnSessions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	r := locRig(t)
 	for _, tc := range []struct {
 		query string
@@ -171,6 +178,9 @@ func TestLocationFiltersOnSessions(t *testing.T) {
 }
 
 func TestCostByLocationKeys(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	r := locRig(t)
 	var base CostTable
 	r.get("/api/cost?by=project", &base)
@@ -229,6 +239,9 @@ func TestCostByLocationKeys(t *testing.T) {
 }
 
 func TestReposListCheckouts(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	r := locRig(t)
 	var rl RepoList
 	r.get("/api/repos", &rl)

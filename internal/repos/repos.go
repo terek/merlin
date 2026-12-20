@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/terek/merlin/internal/fsx"
 	"github.com/terek/merlin/internal/store"
 )
 
@@ -510,7 +511,7 @@ type Cache struct {
 // file is migrated and counts as changed, so the next Save writes version 2.
 func Open(home string) *Cache {
 	c := &Cache{path: filepath.Join(home, FileName), paths: map[string]Repo{}, checked: map[string]time.Time{}}
-	b, err := os.ReadFile(c.path)
+	b, err := fsx.ReadFile(c.path)
 	if err != nil {
 		return c
 	}

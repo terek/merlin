@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"runtime"
 	"testing"
 	"time"
 
@@ -26,6 +27,9 @@ func folderFixture() Places {
 }
 
 func TestFolderFollowsTheWork(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	cases := []struct {
 		name, start         string
 		work                []model.WorkDir
@@ -66,6 +70,9 @@ func TestFolderFollowsTheWork(t *testing.T) {
 }
 
 func TestFolderRollupAgrees(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	c := New()
 	c.Upsert(locSession("a", "/home/dev", wd("/home/dev/proj", 2, 0)))
 	c.Upsert(locSession("b", "/home/dev", wd("/home/dev/proj", 0, 2)))
@@ -93,6 +100,9 @@ func TestFolderRollupAgrees(t *testing.T) {
 // A session that started in no repository and stopped inside the checkout it edited: the start
 // directory decides, not where it stopped (Cwd), so the folder still follows the work.
 func TestFolderStartedOutsideStoppedInside(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	d := locSession("s", "/home/dev", wd("/home/dev/proj", 2, 0))
 	d.Cwd = "/home/dev/proj"
 	p, c := primary(t, folderFixture(), d)

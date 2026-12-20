@@ -44,7 +44,7 @@ func LoadEngaged(home string) []Engagement {
 }
 
 func loadEngaged(home string) []Engagement {
-	b, err := os.ReadFile(filepath.Join(home, EngagedFile))
+	b, err := fsx.ReadFile(filepath.Join(home, EngagedFile))
 	if err != nil {
 		return nil
 	}

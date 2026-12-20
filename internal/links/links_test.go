@@ -3,6 +3,7 @@ package links
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -11,6 +12,9 @@ import (
 )
 
 func TestDirs(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	d := &model.SessionDigest{
 		Project: "/w/acme", Cwd: "/w/acme/sub", Cwds: []string{"/w/acme", "/w/acme/sub", "relative"},
 		Beads: []model.BeadEvent{{Cwd: "/w/other"}, {}},

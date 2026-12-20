@@ -3,6 +3,7 @@ package catalog
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/terek/merlin/internal/beads"
@@ -147,6 +148,9 @@ func TestFoldWithoutExport(t *testing.T) {
 // TestOutputOnlyGuard: a bead named only by a script's output counts under a directory whose
 // database owns it, or under none; not under a directory with another database.
 func TestOutputOnlyGuard(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	places := Places{
 		Repos: map[string]repos.Repo{
 			"/a": {Checkout: "/a", GitCommonDir: "/a/.git", Beads: "/a/.beads"},

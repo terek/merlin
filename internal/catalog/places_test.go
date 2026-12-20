@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"runtime"
 	"slices"
 	"testing"
 
@@ -62,6 +63,9 @@ func beadSession() *model.SessionDigest {
 }
 
 func TestPlacesBeadShares(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	c := New()
 	c.Upsert(beadSession())
 	c.SetPlaces(placesFixture())
@@ -99,6 +103,9 @@ func TestPlacesBeadShares(t *testing.T) {
 }
 
 func TestPlacesFiltersAndRollups(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	c := New()
 	c.Upsert(beadSession())
 	other := syn("claude", "s2", "/o", 0, 3, []model.Turn{turn(0, "v0", "hi", 0)}, msgSpec{id: "o1", min: 1, usd: 2})

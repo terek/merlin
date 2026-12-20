@@ -21,7 +21,7 @@ func SetKey(home, key string, value any) error {
 	path := filepath.Join(home, FileName)
 	top := map[string]json.RawMessage{}
 	mode := os.FileMode(0o644)
-	switch b, err := os.ReadFile(path); {
+	switch b, err := fsx.ReadFile(path); {
 	case errors.Is(err, fs.ErrNotExist):
 	case err != nil:
 		return err

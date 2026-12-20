@@ -415,7 +415,7 @@ func readFile(path string) (data []byte, mode fs.FileMode, exists bool, err erro
 	if err != nil {
 		return nil, 0, false, err
 	}
-	data, err = os.ReadFile(path)
+	data, err = fsx.ReadFile(path)
 	if err != nil {
 		return nil, 0, false, err
 	}

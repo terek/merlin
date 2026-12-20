@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/terek/merlin/internal/fsx"
 	"github.com/terek/merlin/internal/store"
 )
 
@@ -113,7 +114,7 @@ func OpenRegistry(home string) *Registry {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") || strings.HasPrefix(e.Name(), ".") {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(r.dir, e.Name()))
+		b, err := fsx.ReadFile(filepath.Join(r.dir, e.Name()))
 		if err != nil {
 			continue
 		}

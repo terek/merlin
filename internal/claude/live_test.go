@@ -17,7 +17,7 @@ const (
 )
 
 func TestParseHook(t *testing.T) {
-	cfg := "/cfg"
+	cfg := t.TempDir() // a real absolute path: "/cfg" is not absolute on Windows
 	h := claude.New(cfg, nil)
 	main := filepath.Join(cfg, "projects", plainProj, plainID+".jsonl")
 	sub := filepath.Join(cfg, "projects", plainProj, plainID, "subagents", "agent-a1.jsonl")

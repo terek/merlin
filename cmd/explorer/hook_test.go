@@ -18,6 +18,14 @@ import (
 // TestMain lets the test binary act as `merlin` when re-executed.
 func TestMain(m *testing.M) {
 	if os.Getenv("EXPLORER_TEST_AS_CLI") == "1" {
+		// Go on Windows takes the local zone from the registry and ignores TZ; the snapshot
+		// tests name the zone they were written in. This is the test child only: the
+		// program itself does not read TZ.
+		if tz := os.Getenv("TZ"); tz != "" {
+			if loc, err := time.LoadLocation(tz); err == nil {
+				time.Local = loc
+			}
+		}
 		os.Exit(dispatch(os.Args[1:]))
 	}
 	// Tests that pass on their own environment must never reach the real ~/.codex: every

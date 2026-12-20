@@ -96,6 +96,10 @@ func (f Fingerprint) String() string {
 func Scan(projectsDir string) (Result, error) {
 	entries, err := os.ReadDir(projectsDir)
 	if errors.Is(err, fs.ErrNotExist) {
+		// Windows reports a regular file here as not existing, too.
+		if st, serr := os.Stat(projectsDir); serr == nil && !st.IsDir() {
+			return Result{}, fmt.Errorf("discover: %s is not a directory", projectsDir)
+		}
 		return Result{}, nil
 	}
 	if err != nil {
