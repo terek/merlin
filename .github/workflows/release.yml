@@ -12,12 +12,15 @@ name: Release
 # The release notes are the version's section of CHANGELOG.md (scripts/changelog-notes.sh).
 # A tag without one fails in `prepare`, before anything is built.
 #
-# Jobs: checks (tests, vet, web checks) -> web (UI built once, reused by every binary)
-# -> build-macos (cross-builds, signs, notarizes both darwin binaries) and build-linux
-# -> release (assembles SHA256SUMS, signs it, verifies the asset list, uploads).
+# Jobs: checks (Linux: tests, vet, web checks) and checks-windows (vet, tests) -> web (UI
+# built once, reused by every binary) -> build-macos (cross-builds, signs, notarizes both
+# darwin binaries) and build-linux (cross-builds the linux and the two Windows binaries)
+# -> smoke-linux-arm64, smoke-windows-x64 and smoke-windows-arm64 (each runs its binary
+# natively) -> release (assembles SHA256SUMS, signs it, verifies the asset list, uploads).
 #
-# The build itself is scripts/release-build.sh and the smoke test is
-# scripts/release-smoke.sh; both run the same way on a developer machine.
+# The build itself is scripts/release-build.sh and the smoke tests are
+# scripts/release-smoke.sh and scripts/release-smoke.ps1; both run the same way on a
+# developer machine. The Windows .exe files are not Authenticode-signed (SHA256SUMS.sig covers them).
 #
 # Required repository secrets (Settings -> Secrets and variables -> Actions):
 #   APPLE_CERT_P12        base64 of the exported "Developer ID Application" cert (.p12)
@@ -106,9 +109,27 @@ jobs:
       - run: make web-check
       - run: scripts/changelog-notes_test.sh
 
+  # The Linux checks do not run the Windows-only code paths.
+  checks-windows:
+    runs-on: windows-latest
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - run: go vet ./...
+
+      - run: go test ./...
+        if: ${{ !cancelled() }}
+
   # The UI does not depend on the platform: build it once, embed it everywhere.
   web:
-    needs: checks
+    needs: [checks, checks-windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -236,11 +257,12 @@ jobs:
           name: web-dist
           path: internal/webui/dist
 
-      - name: Build linux binaries
+      # The Windows binaries are cross-built here too (pure Go, no cgo).
+      - name: Build linux and windows binaries
         env:
           MERLIN_SKIP_WEB: '1'
           OUT_DIR: ${{ github.workspace }}/bin
-        run: scripts/release-build.sh "$VERSION" linux-x64 linux-arm64
+        run: scripts/release-build.sh "$VERSION" linux-x64 linux-arm64 windows-x64 windows-arm64
 
       - name: Smoke test linux-x64
         run: scripts/release-smoke.sh bin/merlin-linux-x64 "$VERSION"
@@ -251,6 +273,14 @@ jobs:
           path: |
             bin/merlin-linux-x64
             bin/merlin-linux-arm64
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bin-windows
+          path: |
+            bin/merlin-windows-x64.exe
+            bin/merlin-windows-arm64.exe
           if-no-files-found: error
 
   # linux-arm64 runs natively on GitHub's arm64 runner.
@@ -272,8 +302,43 @@ jobs:
           chmod +x bin/merlin-linux-arm64
           scripts/release-smoke.sh bin/merlin-linux-arm64 "$VERSION"
 
+  smoke-windows-x64:
+    needs: [prepare, build-linux]
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: bin-windows
+          path: bin
+
+      - name: Smoke test windows-x64
+        shell: pwsh
+        run: scripts/release-smoke.ps1 bin/merlin-windows-x64.exe $env:VERSION
+
+  # GitHub's Windows 11 arm64 runner, free for public repositories since April 2025.
+  smoke-windows-arm64:
+    needs: [prepare, build-linux]
+    runs-on: windows-11-arm
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: bin-windows
+          path: bin
+
+      - name: Smoke test windows-arm64
+        shell: pwsh
+        run: scripts/release-smoke.ps1 bin/merlin-windows-arm64.exe $env:VERSION
+
   release:
-    needs: [prepare, build-macos, build-linux, smoke-linux-arm64]
+    needs: [prepare, build-macos, build-linux, smoke-linux-arm64, smoke-windows-x64, smoke-windows-arm64]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -338,17 +403,19 @@ jobs:
           merlin-linux-arm64
           merlin-linux-arm64-musl
           merlin-linux-x64
-          merlin-linux-x64-musl"
+          merlin-linux-x64-musl
+          merlin-windows-arm64.exe
+          merlin-windows-x64.exe"
           actual="$(cd dist && printf '%s\n' * | LC_ALL=C sort)"
           if [ "$actual" != "$(printf '%s\n' "$expected" | LC_ALL=C sort)" ]; then
             echo "unexpected asset list:" >&2
             echo "$actual" >&2
             exit 1
           fi
-          # Every binary must be listed in SHA256SUMS and be a Mach-O or ELF file.
-          [ "$(wc -l < dist/SHA256SUMS)" -eq 6 ]
+          # Every binary must be listed in SHA256SUMS and be a Mach-O, ELF or PE32+ (Windows) file.
+          [ "$(wc -l < dist/SHA256SUMS)" -eq 8 ]
           for f in dist/merlin-*; do
-            file "$f" | grep -Eq 'Mach-O|ELF' || { echo "$f is not a Mach-O or ELF binary" >&2; exit 1; }
+            file "$f" | grep -Eq 'Mach-O|ELF|PE32\+' || { echo "$f is not a Mach-O, ELF or PE32+ binary" >&2; exit 1; }
           done
 
       # The version's CHANGELOG.md section, plus a compare link to the previous tag when
