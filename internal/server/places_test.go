@@ -2,6 +2,7 @@ package server
 
 import (
 	"math"
+	"runtime"
 	"testing"
 
 	"github.com/terek/merlin/internal/catalog"
@@ -9,6 +10,9 @@ import (
 )
 
 func TestGroupingEndpoints(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	r := newRig(t)
 	acme := repos.Repo{Checkout: "/home/dev/acme", GitCommonDir: "/home/dev/acme/.git", Remote: "git@example.com:acme.git"}
 	r.cat.SetPlaces(catalog.Places{Repos: map[string]repos.Repo{

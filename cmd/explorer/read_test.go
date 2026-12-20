@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -97,8 +98,24 @@ func (e *readEnv) run(extraEnv []string, args ...string) (stdout, stderr string,
 		}
 		code = ee.ExitCode()
 	}
-	norm := strings.NewReplacer(e.home, "$MERLIN_HOME", e.claud, "$CLAUDE_CONFIG_DIR")
-	return norm.Replace(o.String()), norm.Replace(er.String()), code
+	return e.normalize(o.String()), e.normalize(er.String()), code
+}
+
+var tempPathRe = regexp.MustCompile(`\$(MERLIN_HOME|CLAUDE_CONFIG_DIR)[^\s"]*`)
+
+// normalize replaces the temporary directories by their variable. On Windows they also appear
+// JSON-escaped, and the rest of such a path is turned to slashes to match the snapshots. Only
+// paths under those two directories are touched: any other backslash is a difference.
+func (e *readEnv) normalize(s string) string {
+	esc := func(p string) string { return strings.ReplaceAll(p, `\`, `\\`) }
+	s = strings.NewReplacer(esc(e.home), "$MERLIN_HOME", esc(e.claud), "$CLAUDE_CONFIG_DIR",
+		e.home, "$MERLIN_HOME", e.claud, "$CLAUDE_CONFIG_DIR").Replace(s)
+	if runtime.GOOS != "windows" {
+		return s
+	}
+	return tempPathRe.ReplaceAllStringFunc(s, func(p string) string {
+		return strings.NewReplacer(`\\`, "/", `\`, "/").Replace(p)
+	})
 }
 
 var pricesVersionRe = regexp.MustCompile(`"pricesVersion": "[0-9a-f]{16}"`)

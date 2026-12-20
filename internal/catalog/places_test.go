@@ -210,6 +210,9 @@ func TestIDLess(t *testing.T) {
 
 // Worktree is set when the checkout a session counts under is a linked worktree.
 func TestPlacesWorktree(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixtures use POSIX roots such as /x, which are not absolute on Windows: merlin-dsj.3")
+	}
 	c := New()
 	w := syn("claude", "s1", "/r/.wt/one", 0, 10, []model.Turn{turn(0, "u0", "go", 0)})
 	w.Turns[0].FilesTouched = []string{"/r/.wt/one/a.go"}
