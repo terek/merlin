@@ -325,3 +325,69 @@ func TestLimitsTopSkipsZeroSpend(t *testing.T) {
 		t.Errorf("windows = %+v", w)
 	}
 }
+
+// A fork's file repeats the refusals of the session it was cut from, under the same record
+// uuid. The refusal counts once, in the session that owns it, whatever order the sessions
+// were added in.
+func TestLimitsRefusalCopiedIntoAForkCountsOnce(t *testing.T) {
+	setZone(t, "UTC")
+	resets := at(300)
+	refusal := func(uuid string, min int) model.LimitReading {
+		return model.LimitReading{UUID: uuid, At: at(min), Limit: "five_hour", WindowMinutes: 300, ResetsAt: resets, Rejected: true}
+	}
+	build := func(forkFirst bool) Limits {
+		c := New()
+		// The source sorts after the fork by id, and started first: it owns the copy.
+		src := limitSession("claude", "Z-source", 0, []model.LimitReading{refusal("r1", 20)}, msgSpec{"s1", 10, 1, 0})
+		fork := limitSession("claude", "A-fork", 100, []model.LimitReading{
+			refusal("r1", 20),  // the copy
+			refusal("r2", 130), // its own
+		}, msgSpec{"f1", 110, 2, 0})
+		if forkFirst {
+			c.Upsert(fork)
+			c.Upsert(src)
+		} else {
+			c.Upsert(src)
+			c.Upsert(fork)
+		}
+		return c.LimitsAt(at(200))
+	}
+	for _, forkFirst := range []bool{false, true} {
+		l := build(forkFirst)
+		if len(l.Refusals) != 2 || l.Refusals[0].Session == nil || l.Refusals[0].Session.ID != "Z-source" ||
+			l.Refusals[1].Session == nil || l.Refusals[1].Session.ID != "A-fork" {
+			t.Fatalf("forkFirst=%v refusals = %+v", forkFirst, l.Refusals)
+		}
+		if len(l.Windows) != 1 || l.Windows[0].Refusals != 2 || !l.Windows[0].FirstRefusalAt.Equal(at(20)) {
+			t.Errorf("forkFirst=%v windows = %+v", forkFirst, l.Windows)
+		}
+	}
+}
+
+// Readings without a uuid, and different refusals at the same time, are never merged. The
+// same uuid in two harnesses is two refusals.
+func TestLimitsRefusalsThatAreNotCopiesStayApart(t *testing.T) {
+	setZone(t, "UTC")
+	resets := at(300)
+	rej := func(uuid string, min int) []model.LimitReading {
+		return []model.LimitReading{{UUID: uuid, At: at(min), Limit: "five_hour", WindowMinutes: 300, ResetsAt: resets, Rejected: true}}
+	}
+	c := New()
+	c.Upsert(limitSession("claude", "A", 0, rej("x1", 50), msgSpec{"a1", 10, 1, 0}))
+	c.Upsert(limitSession("claude", "B", 10, rej("x2", 50), msgSpec{"b1", 20, 1, 0})) // another refusal, same time
+	c.Upsert(limitSession("claude", "C", 20, rej("", 60), msgSpec{"c1", 30, 1, 0}))
+	c.Upsert(limitSession("claude", "D", 30, rej("", 60), msgSpec{"d1", 40, 1, 0})) // no uuid: untouched
+	if l := c.LimitsAt(at(200)); len(l.Refusals) != 4 {
+		t.Errorf("refusals = %+v, want 4", l.Refusals)
+	}
+
+	c = New()
+	other := func(harness string) []model.LimitReading {
+		return []model.LimitReading{{UUID: "same", At: at(50), Limit: "five_hour", WindowMinutes: 300, ResetsAt: resets, Rejected: true}}
+	}
+	c.Upsert(limitSession("claude", "A", 0, other("claude"), msgSpec{"a1", 10, 1, 0}))
+	c.Upsert(limitSession("codex", "A", 10, other("codex"), msgSpec{"b1", 20, 1, 0}))
+	if l := c.LimitsAt(at(200)); len(l.Refusals) != 2 {
+		t.Errorf("refusals across harnesses = %+v, want 2", l.Refusals)
+	}
+}

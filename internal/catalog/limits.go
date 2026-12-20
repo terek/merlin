@@ -144,6 +144,12 @@ func (c *Catalog) LimitsAt(now time.Time) Limits {
 			}
 		}
 		for _, r := range s.d.Limits {
+			if r.UUID != "" {
+				// A copy of a record another session owns counts there.
+				if o, shared := v.limitOwner[scoped(s.key.Harness, r.UUID)]; shared && int(o) != s.idx {
+					continue
+				}
+			}
 			account := readingAccount(s, r)
 			k := limitAccount{s.key.Harness, account}
 			recordAccount(k, r.At)

@@ -117,11 +117,10 @@ type FileResult struct {
 	Diagnostics model.Diagnostics
 }
 
-// LimitRecord is a limit reading with the uuid of the record it came from, so that Assemble
-// can keep one reading when a fork agent's file repeats its parent's records.
+// LimitRecord is a limit reading (its UUID is the record it came from, so that Assemble can
+// keep one reading when a fork agent's file repeats its parent's records).
 type LimitRecord struct {
 	SessionID string // explicit source session, used to constrain account inheritance
-	UUID      string
 	model.LimitReading
 }
 

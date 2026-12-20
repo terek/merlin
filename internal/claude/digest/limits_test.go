@@ -41,6 +41,9 @@ func TestRejectedQuotaLimits(t *testing.T) {
 		t.Fatalf("limits = %+v", asm.Limits)
 	}
 	a, b := asm.Limits[0], asm.Limits[1]
+	if a.UUID != "e1" || b.UUID != "a2" {
+		t.Errorf("uuids = %q, %q, want the records they came from (e1, a2)", a.UUID, b.UUID)
+	}
 	if !a.Rejected || a.Limit != "five_hour" || a.WindowMinutes != 300 || a.AgentID != "" || a.UsedPercent != nil ||
 		!a.At.Equal(time.Date(2026, 9, 18, 20, 34, 13, 22000000, time.UTC)) || a.ResetsAt.Unix() != 1789774200 || a.ResetsAt.Location() != time.UTC {
 		t.Errorf("main reading = %+v", a)

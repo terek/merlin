@@ -16,7 +16,7 @@ import (
 
 // ParserVersion identifies the output of this package. Bump it whenever a change would
 // change a digest built from the same files.
-const ParserVersion = 17
+const ParserVersion = 18
 
 // Pricer prices one API call; *pricing.Table satisfies it. ok is false for a model with no
 // price.
@@ -219,6 +219,11 @@ func (b *builder) mainTurns() {
 			turn := -1
 			if k.Turn >= 0 {
 				turn = off + k.Turn
+				// A compaction in a turn left behind is no compaction of the session; its
+				// call stays a message.
+				if turn < len(d.Turns) && d.Turns[turn].Abandoned {
+					continue
+				}
 			}
 			d.Compactions = append(d.Compactions, b.compaction(t, k, turn, t.Turns))
 		}

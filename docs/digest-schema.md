@@ -76,6 +76,7 @@ A session is identified by `(harness, id)`; `SessionKey.String()` gives `harness
 | `plan` | Codex `plan_type` |
 | `rejected` | the harness refused a call at `at` because this limit was reached |
 | `agentId` | the subagent it was written in; omitted for the main agent |
+| `uuid` | the transcript record a Claude Code refusal came from; omitted for Codex. A fork's file can repeat its source's refusal under the same `uuid`, and the catalog counts it once, in the session that owns it |
 
 Codex readings are change points only: a reading repeating the previous kept one of the same agent, limit and window (same percentage and plan, `resetsAt` within 120 s) is dropped.
 

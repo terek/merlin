@@ -124,7 +124,10 @@ The parser makes a `LimitReading` with `rejected` for each record whose `status`
 `limit` = `rateLimitType`, `windowMinutes` 300 for `five_hour` and 10080 for `seven_day*`
 (0 otherwise), `resetsAt` from `resetsAt`. A record copied in from another session (`session_id`
 differing from `sessionId`, or a `forkedFrom` marker) is left out, and a record repeated in an
-agent file under the same `uuid` is kept once. Other statuses are ignored.
+agent file under the same `uuid` is kept once. Other statuses are ignored. The reading keeps the
+record's `uuid`. A fork's file can repeat a refusal of its source without any marker; the
+catalog counts a `uuid` that several sessions hold once, in the session that owns it (the one
+that comes first in the catalog's ownership order, not the one added first).
 
 A reported Claude Code 2.1.314 admin spend cap has `rateLimitType: "overage"` and
 `overageDisabledReason: "org_spend_cap_reached"` in the top-level quota object. Merlin
@@ -624,6 +627,30 @@ a single tree (201 roots for 197 sessions; 5 dangling parents).
   sessions, but it is only written at certain moments, so the last conversation record
   in the file is the safer leaf.
 - Per session, the share of assistant messages off the active path: median 0, p90 1%.
+- **The active path** is the ancestors of the last user or assistant record. A prompt off it
+  is a turn left behind (`abandoned`). A compaction whose boundary and summary are both off
+  it, after the earliest active record, and with an assistant record somewhere below it
+  (the summary hangs off the boundary), is no compaction of the session: it is not listed and
+  does not count in any turn's `epoch`, also not for the turns left behind after it. Its call
+  still costs what it cost. Without an assistant record below it the compaction is kept: Claude
+  Code gives a prompt typed while `/compact` runs, or the `/compact` command records
+  themselves, the record before the boundary as their parent, so the conversation goes on
+  around a compaction that did happen, and one that nothing followed cannot be told from it. A broken chain (a parent that is not in the file, or a boundary
+  with no logical parent) never marks anything: the walk stops there and everything before is
+  taken as active.
+- **A rewind to before the first prompt** makes the new prompt a second root (`parentUuid`
+  null). Where the walk ends at such a root (a typed prompt, not `isMeta`, not a summary, not a
+  tool result, in the file), nothing is in doubt: every turn and compaction off the path is
+  left behind, also those before the root.
+- **"Summarize from here" and "Summarize up to here"** in the /rewind menu write a
+  `compact_boundary` whose `compactMetadata` has `messagesSummarized` (an ordinary `/compact`
+  and an auto compaction do not). Its `logicalParentUuid` is the record before the chosen
+  prompt, not the end of the conversation, and nothing is left behind. When the walk passes such
+  a boundary, the ancestors of the last record with a uuid before it in the file are active too,
+  if that record is the logical parent or one of its descendants. A turn rewound away from
+  earlier stays left behind.
+- **A rewind with nothing typed after it leaves no trace in the file.** The menu lists only
+  the current branch, so there is no way to roll forward again.
 - Parallel tool calls also give a record several children, but only one child subtree
   continues the conversation, so they are not branch points under the definition above.
 

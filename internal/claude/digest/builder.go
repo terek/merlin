@@ -36,6 +36,21 @@ const summaryWindow = 4
 type node struct {
 	parent string
 	pos    int
+	// root marks a typed user prompt with no parent: where a conversation genuinely begins.
+	root bool
+	// summarized marks a compact boundary the /rewind menu wrote (compactMetadata has
+	// messagesSummarized); before is the uuid of the record before it in the file.
+	summarized bool
+	before     string
+}
+
+// compRef is where a compaction sits in the file: the uuid and position of its boundary
+// record and the uuid of its summary record. Result uses it to tell compactions on a branch
+// the session left from the others.
+type compRef struct {
+	uuid        string // boundary record; empty when it has none
+	pos         int    // position of the boundary record
+	summaryUUID string // summary record; empty when there is none or it has no uuid
 }
 
 // tailKind is the kind of the last conversation record of a file.
@@ -116,6 +131,8 @@ type Builder struct {
 
 	pos      int             // number of records accepted so far (position of the next)
 	nodes    map[string]node // every uuid seen -> parent and position
+	lastUUID string          // uuid of the latest record that has one
+	asst     []string        // uuids of the assistant records, in file order
 	lastConv string          // uuid of the last user/assistant record
 
 	epoch int // compactions so far
@@ -139,6 +156,7 @@ type Builder struct {
 	jobCalls     []JobCall
 	jobCallIdx   map[string]int // index into jobCalls by tool_use id
 	compVersions []string       // harness version at each compaction, parallel to compactions
+	compRefs     []compRef      // where each compaction sits in the record tree, parallel to compactions
 	killed       []AgentsKilled
 	costStates   []CostStateRecord
 	recaps       []model.Recap
@@ -231,7 +249,20 @@ func (b *Builder) Apply(r *transcript.Record) {
 		if r.IsCompactBoundary() && r.LogicalParentUUID != "" {
 			parent = r.LogicalParentUUID
 		}
-		b.nodes[r.UUID] = node{parent: parent, pos: b.pos}
+		n := node{parent: parent, pos: b.pos, before: b.lastUUID}
+		switch {
+		case r.IsCompactBoundary():
+			if md, ok := r.CompactMetadata(); ok && md.MessagesSummarized != nil {
+				n.summarized = true
+			}
+		case r.ParentUUID == "" && r.Type == transcript.TypeUser && !r.IsMeta && r.IsPrompt():
+			n.root = true
+		}
+		b.nodes[r.UUID] = n
+		b.lastUUID = r.UUID
+		if r.Type == transcript.TypeAssistant {
+			b.asst = append(b.asst, r.UUID)
+		}
 	}
 	pos := b.pos
 	b.pos++
@@ -370,14 +401,14 @@ func (b *Builder) quota(r *transcript.Record, ts time.Time) bool {
 	if (r.OtherSessionID != "" && r.OtherSessionID != r.SessionID) || r.ForkedFrom != nil {
 		return false
 	}
-	lr := model.LimitReading{At: ts, Limit: q.RateLimitType, WindowMinutes: quotaWindow(q.RateLimitType), Rejected: true}
+	lr := model.LimitReading{UUID: r.UUID, At: ts, Limit: q.RateLimitType, WindowMinutes: quotaWindow(q.RateLimitType), Rejected: true}
 	if q.RateLimitType == "overage" && q.OverageDisabledReason == "org_spend_cap_reached" {
 		lr.Kind = "spend_cap"
 	}
 	if q.ResetsAt > 0 {
 		lr.ResetsAt = time.Unix(int64(q.ResetsAt), 0).UTC()
 	}
-	b.limits = append(b.limits, LimitRecord{UUID: r.UUID, SessionID: r.SessionID, LimitReading: lr})
+	b.limits = append(b.limits, LimitRecord{SessionID: r.SessionID, LimitReading: lr})
 	return true
 }
 
@@ -440,6 +471,7 @@ func (b *Builder) system(r *transcript.Record, ts time.Time, pos int) (away bool
 		}
 		b.compactions = append(b.compactions, c)
 		b.compVersions = append(b.compVersions, r.Version)
+		b.compRefs = append(b.compRefs, compRef{uuid: r.UUID, pos: pos})
 		b.pendingSummary, b.pendingPos = len(b.compactions)-1, pos
 		b.epoch++
 	case transcript.SubtypeTurnDuration:
@@ -519,6 +551,7 @@ func (b *Builder) user(r *transcript.Record, ts time.Time, pos int) {
 			c := &b.compactions[b.pendingSummary]
 			c.Summary = r.PromptText()
 			c.Boilerplate = summaryBoilerplate(c.Summary)
+			b.compRefs[b.pendingSummary].summaryUUID = r.UUID
 			b.pendingSummary = -1
 		} else {
 			b.counters.UnattachedSummaries++

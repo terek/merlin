@@ -29,6 +29,10 @@ type LimitReading struct {
 	// Rejected: the harness refused a call at At because this limit was reached.
 	Rejected bool   `json:"rejected,omitempty"`
 	AgentID  string `json:"agentId,omitempty"` // empty = main agent / main thread
+	// UUID is the uuid of the transcript record the reading came from (Claude Code refusals;
+	// empty for Codex). A fork's file can repeat its source's record under the same uuid, and
+	// the catalog counts such a refusal once.
+	UUID string `json:"uuid,omitempty"`
 }
 
 // AccountKey makes an opaque key from the harness's account identifiers.

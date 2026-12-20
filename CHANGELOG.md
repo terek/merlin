@@ -7,6 +7,9 @@ What changed in each release of Merlin Explorer for the people using it, newest 
 - Merlin runs on Windows (x64 and ARM), as a first preview: Claude Code and Codex sessions, PowerShell commands, hooks and `merlin upgrade`. It does not upgrade itself there yet, and the files are not code-signed, so Windows may warn the first time.
 - A Codex conversation rolled back to an earlier turn now counts in full, the turns rolled back are marked as rewound, and a fork of it shows the right history.
 - A session forked with a recent Claude Code is shown as a fork, also when the original session stopped there.
+- A compaction in a branch you rewound away from no longer counts as a compaction of the session, in Claude Code and Codex.
+- A refusal at a usage limit that a fork repeats is counted once, not in both sessions.
+- Claude Code: a rewind to before your first prompt marks the earlier turns as rewound, and "Summarize from here" or "Summarize up to here" in the /rewind menu no longer marks turns as rewound.
 
 ## 0.11.0 — 2026-12-13
 

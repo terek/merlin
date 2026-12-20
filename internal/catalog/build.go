@@ -60,6 +60,7 @@ type view struct {
 	turnOwner   map[string]int32   // only for uuids held by more than one session
 	compHolders map[string][]int32
 	compOwner   map[string]int32
+	limitOwner  map[string]int32 // limit reading uuid (scoped by harness) -> the owning session, when several hold it
 
 	ev map[pairKey]int8 // cache of evidence()
 
@@ -250,6 +251,7 @@ func build(digests map[model.SessionKey]*model.SessionDigest, loc *time.Location
 	v.ownMessages(pairs)
 	v.holdTurns(pairs)
 	v.holdCompactions()
+	v.holdLimits()
 	v.lineage(pairs)
 	v.ownWindows() // needs the families
 	v.costs()
@@ -502,6 +504,31 @@ func (v *view) holdCompactions() {
 	for key, h := range v.compHolders {
 		if len(h) > 1 {
 			v.compOwner[key] = int32(v.pick(h))
+		}
+	}
+}
+
+// holdLimits finds the limit readings with a record uuid that more than one session of a
+// harness holds (a fork's file repeats the refusals of its source) and picks the owner.
+func (v *view) holdLimits() {
+	holders := make(map[string][]int32)
+	for _, s := range v.sessions {
+		for _, r := range s.d.Limits {
+			if r.UUID == "" {
+				continue
+			}
+			key := scoped(s.key.Harness, r.UUID)
+			h := holders[key]
+			if n := len(h); n > 0 && h[n-1] == int32(s.idx) {
+				continue
+			}
+			holders[key] = append(h, int32(s.idx))
+		}
+	}
+	v.limitOwner = make(map[string]int32)
+	for key, h := range holders {
+		if len(h) > 1 {
+			v.limitOwner[key] = int32(v.pick(h))
 		}
 	}
 }

@@ -19,6 +19,9 @@ type CompactMetadata struct {
 	DurationMs              *int64            `json:"durationMs,omitempty"`
 	CumulativeDroppedTokens *int64            `json:"cumulativeDroppedTokens,omitempty"`
 	PreservedSegment        *PreservedSegment `json:"preservedSegment,omitempty"`
+	// MessagesSummarized is only on the boundaries the /rewind menu writes ("Summarize from
+	// here", "Summarize up to here"); an ordinary or automatic compaction has no such key.
+	MessagesSummarized *float64 `json:"messagesSummarized,omitempty"`
 }
 
 // CompactMetadata decodes the metadata of a compact boundary.

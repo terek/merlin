@@ -163,7 +163,9 @@ own `token_usage_record`, so its cost is recorded, in the totals, and named by
 encrypted. A compaction in a turn nobody typed into (`/compact`) is `manual`; one inside other
 work is taken as `auto` (not observed: the corpus has 0 `compacted` records, see Corpus run).
 Codex 0.137 also writes `event_msg/context_compacted` (24 in the corpus, in 2 of 4 threads); it names
-no call and no trigger, and is not read.
+no call and no trigger, and is not read. A compaction in a turn that was rolled back, or that is
+off the current branch, is no compaction of the session: it is not listed and does not count in
+any turn's `epoch`. Its call is still a message and still costs.
 
 ## Usage limits
 

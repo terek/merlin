@@ -74,7 +74,9 @@ func (b *Builder) Result() *FileResult {
 	billed := b.priceMessages(res)
 	b.buildTurns(res, billed)
 	b.compactionCalls(res)
-	if ab := b.abandoned(); ab != nil {
+	path := b.activePath()
+	dropLeftCompactions(res, b.leftCompactions(path), b.turns)
+	if ab := b.abandoned(path); ab != nil {
 		for i := range res.Turns {
 			res.Turns[i].Abandoned = ab[i]
 		}
@@ -231,36 +233,96 @@ func finalText(texts []string) string {
 	return last
 }
 
-// abandoned flags the turns whose prompt lies on a branch the session rewound away from.
-// It returns nil when there is nothing to decide.
+// activePath is the branch of the record tree the session ended on.
+type activePath struct {
+	on       map[string]struct{} // uuids of the ancestors of the last user/assistant record
+	earliest int                 // position of the earliest of them
+	last     int                 // position of the last user/assistant record
+}
+
+// activePath works out the path once for the turns and the compactions. It returns nil when
+// there is nothing to decide.
 //
-// The active path is the set of ancestors of the last user/assistant record. Where the
-// walk reaches a parent that is not in the file it stops, and everything positioned
-// before the last record reached counts as active: a broken chain must never mark history
-// as abandoned. A turn is abandoned when its prompt is not on the path and sits after the
-// earliest active record.
-func (b *Builder) abandoned() []bool {
+// The active path is the set of ancestors of the last user/assistant record. Where the walk
+// reaches a parent that is not in the file, or a boundary with no logical parent, it stops,
+// and everything positioned before the last record reached counts as active: a broken chain
+// must never mark history as abandoned. Where it reaches a genuine root (a typed prompt with
+// no parent that is in the file) nothing before it is in doubt: every turn off the path is
+// abandoned, those before the root too (a rewind to before the first prompt starts a second
+// root).
+//
+// The boundary that "Summarize from here" or "Summarize up to here" in the /rewind menu
+// writes (compactMetadata.messagesSummarized) has a logical parent that is not the end of
+// the conversation. The conversation up to the record before the boundary is on the path
+// too, when that record is the logical parent or comes after it.
+func (b *Builder) activePath() *activePath {
 	if b.lastConv == "" {
 		return nil
 	}
-	active := make(map[string]struct{})
-	earliest := -1
-	for u := b.lastConv; ; {
-		n, ok := b.nodes[u]
-		if !ok {
-			break
+	p := &activePath{on: make(map[string]struct{}), earliest: -1}
+	if n, ok := b.nodes[b.lastConv]; ok {
+		p.last = n.pos
+	}
+	var summarized []string // boundaries on the path that name a record before them
+	climb := func(u string) (root bool) {
+		for {
+			n, ok := b.nodes[u]
+			if !ok {
+				return false
+			}
+			if _, seen := p.on[u]; seen {
+				return false
+			}
+			p.on[u] = struct{}{}
+			if p.earliest < 0 || n.pos < p.earliest {
+				p.earliest = n.pos
+			}
+			if n.summarized && n.before != "" {
+				summarized = append(summarized, u)
+			}
+			if n.parent == "" {
+				return n.root
+			}
+			u = n.parent
 		}
-		if _, cycle := active[u]; cycle {
-			break
+	}
+	rooted := climb(b.lastConv)
+	for i := 0; i < len(summarized); i++ {
+		n := b.nodes[summarized[i]]
+		if b.descendsFrom(n.before, n.parent) {
+			climb(n.before)
 		}
-		active[u] = struct{}{}
-		if earliest < 0 || n.pos < earliest {
-			earliest = n.pos
+	}
+	if rooted {
+		p.earliest = -1
+	}
+	return p
+}
+
+// descendsFrom reports whether the record uuid is anc or has it among its ancestors.
+func (b *Builder) descendsFrom(uuid, anc string) bool {
+	if anc == "" {
+		return false
+	}
+	for steps := 0; steps <= len(b.nodes); steps++ {
+		if uuid == anc {
+			return true
 		}
-		if n.parent == "" {
-			break
+		n, ok := b.nodes[uuid]
+		if !ok || n.parent == "" {
+			return false
 		}
-		u = n.parent
+		uuid = n.parent
+	}
+	return false
+}
+
+// abandoned flags the turns whose prompt lies on a branch the session rewound away from.
+// A turn is abandoned when its prompt is not on the path and sits after the earliest active
+// record.
+func (b *Builder) abandoned(p *activePath) []bool {
+	if p == nil {
+		return nil
 	}
 	out := make([]bool, len(b.turns))
 	for i := range b.turns {
@@ -268,11 +330,124 @@ func (b *Builder) abandoned() []bool {
 		if t.promptPos < 0 || t.uuid == "" {
 			continue
 		}
-		if _, on := active[t.uuid]; !on && t.promptPos > earliest {
+		if _, on := p.on[t.uuid]; !on && t.promptPos > p.earliest {
 			out[i] = true
 		}
 	}
 	return out
+}
+
+// leftCompactions flags the compactions that happened on a branch the session rewound away
+// from. It has the same tolerance as abandoned: a compaction is left behind only when its
+// boundary and its summary (when it has one) are both off the path, the boundary sits after
+// the earliest active record and before the last one, and the boundary's own ancestors lead
+// back to the path (where the session branched). A boundary without a uuid, a chain that
+// does not link the records, a parent that is missing, or a boundary at the end of the file
+// keep the compaction. So does a boundary with no assistant record among its descendants
+// (the summary hangs off the boundary): Claude Code writes the records of a /compact, and a
+// prompt typed while it runs, with the record before the boundary as their parent, so the
+// conversation continues around a compaction that did happen. A compaction nothing was done
+// after cannot be told from one that was left, and it is kept. It returns nil when none is
+// flagged.
+func (b *Builder) leftCompactions(p *activePath) []bool {
+	if p == nil {
+		return nil
+	}
+	var out []bool
+	var worked map[string]struct{} // uuids with an assistant record at or below them; built on first use
+	for i, c := range b.compRefs {
+		if c.uuid == "" || c.pos <= p.earliest || c.pos >= p.last {
+			continue
+		}
+		if _, on := p.on[c.uuid]; on {
+			continue
+		}
+		if _, on := p.on[c.summaryUUID]; on && c.summaryUUID != "" {
+			continue
+		}
+		if !b.branchesFrom(p, c.uuid) {
+			continue
+		}
+		if worked == nil {
+			worked = b.assistantAncestors()
+		}
+		if _, ok := worked[c.uuid]; !ok {
+			continue
+		}
+		if out == nil {
+			out = make([]bool, len(b.compRefs))
+		}
+		out[i] = true
+	}
+	return out
+}
+
+// assistantAncestors returns the uuids of every record that has an assistant record at or
+// below it in the node tree.
+func (b *Builder) assistantAncestors() map[string]struct{} {
+	out := make(map[string]struct{}, len(b.asst))
+	for _, u := range b.asst {
+		for steps := 0; steps <= len(b.nodes); steps++ {
+			if _, done := out[u]; done {
+				break
+			}
+			out[u] = struct{}{}
+			n, ok := b.nodes[u]
+			if !ok || n.parent == "" {
+				break
+			}
+			u = n.parent
+		}
+	}
+	return out
+}
+
+// branchesFrom reports whether the ancestors of a record reach the active path, or a genuine
+// root of their own, before the chain ends or breaks.
+func (b *Builder) branchesFrom(p *activePath, uuid string) bool {
+	seen := map[string]struct{}{}
+	for u := uuid; ; {
+		n, ok := b.nodes[u]
+		if !ok {
+			return false
+		}
+		if n.parent == "" {
+			return n.root // another genuine root: an older start the session rewound away from
+		}
+		if _, cycle := seen[u]; cycle {
+			return false
+		}
+		seen[u] = struct{}{}
+		if _, on := p.on[n.parent]; on {
+			return true
+		}
+		u = n.parent
+	}
+}
+
+// dropLeftCompactions removes the flagged compactions from the result and from the epoch of
+// every turn: a compaction on a branch that was left is no compaction of the session. Its
+// call is already priced, so the spend stays.
+func dropLeftCompactions(res *FileResult, left []bool, turns []turnState) {
+	if left == nil {
+		return
+	}
+	kept := res.Compactions[:0:0]
+	for i, c := range res.Compactions {
+		if !left[i] {
+			kept = append(kept, c)
+		}
+	}
+	res.Compactions = kept
+	for i := range res.Turns {
+		dropped := 0
+		for j := 0; j < turns[i].epoch && j < len(left); j++ {
+			if left[j] {
+				dropped++
+			}
+		}
+		res.Turns[i].Epoch -= dropped
+	}
 }
 
 // endState classifies how the file ends.
