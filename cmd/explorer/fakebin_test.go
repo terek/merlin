@@ -56,10 +56,15 @@ func fakeBinary(t *testing.T, spec string) []byte {
 	return append(append(s[:len(s):len(s)], fakeMarker...), spec+"\n"...)
 }
 
-// writeFake writes fakeBinary(spec) to path.
+// writeFake puts fakeBinary(spec) at path as a new file, the way an upgrade does: macOS may
+// kill a program whose file was rewritten in place after it had run.
 func writeFake(t *testing.T, path, spec string) {
 	t.Helper()
-	if err := os.WriteFile(path, fakeBinary(t, spec), 0o755); err != nil {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, fakeBinary(t, spec), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tmp, path); err != nil {
 		t.Fatal(err)
 	}
 }
