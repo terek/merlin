@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/terek/merlin/internal/beads"
 	"github.com/terek/merlin/internal/claude/transcript"
 	"github.com/terek/merlin/internal/model"
 	"github.com/terek/merlin/internal/xpath"
@@ -92,16 +93,22 @@ func killedAgentIDs(raw json.RawMessage) []string {
 	return out.copy()
 }
 
-// bashScript returns the command of a Bash tool_use.
-func bashScript(blk transcript.Block) (string, bool) {
-	if blk.Name != "Bash" {
-		return "", false
+// shellCall returns the command of a Bash or PowerShell tool_use and the shell that reads it.
+// The PowerShell tool takes the same input as Bash (format notes §5c).
+func shellCall(blk transcript.Block) (script string, sh beads.Shell, ok bool) {
+	switch blk.Name {
+	case "Bash":
+		sh = beads.Posix
+	case "PowerShell":
+		sh = beads.PowerShell
+	default:
+		return "", beads.Posix, false
 	}
 	var in struct {
 		Command string `json:"command"`
 	}
 	_ = json.Unmarshal(blk.Input, &in) // a mistyped input leaves it empty
-	return in.Command, in.Command != ""
+	return in.Command, sh, in.Command != ""
 }
 
 // workCall is one call of a message that edits a file (edit) or runs a shell command, and the

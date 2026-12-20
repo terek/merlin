@@ -278,6 +278,8 @@ Each PreToolUse hook run is an `attachment` record too:
   command that ran; the `tool_use` block still shows the original.
 - A rewrite to a command that starts with `rtk` (also after `&&`, `;` or `|`) is a compressed shell call.
   The digest counts them per turn (`Turn.shellCompressed`) by matching `toolUseID` to the Bash call.
+- The PowerShell tool's hook is named `PreToolUse:PowerShell` (the hook matcher is `Bash|PowerShell`
+  for both). The digest does not match that name: a rewrite of a PowerShell call is not counted.
 
 ## 5. Subagents
 
@@ -351,7 +353,7 @@ script that starts agents itself; no tool call names them one by one.
 Checked against real transcripts (2026-11). Work an agent starts that runs without the model.
 Background sub-agents are agents (§5) and workflow runs are §5a: neither is a job.
 
-- Start: an assistant `tool_use` named `Bash` with `input.run_in_background: true`, or named
+- Start: an assistant `tool_use` named `Bash` or `PowerShell` with `input.run_in_background: true`, or named
   `Monitor` (`input` `{command, description, persistent, timeout_ms}`). Its `tool_result` text
   names the task: Bash `Command running in background with ID: <id>. Output is being written
   to: <path>`; Monitor `Monitor started (task <id>, timeout <n>ms). …`. A result without an id
@@ -367,6 +369,37 @@ Background sub-agents are agents (§5) and workflow runs are §5a: neither is a 
   (an error result, `Task <id> is not running (status: …)`, when it had ended).
 - A job started inside a sub-agent is in the sub-agent's file, and its reports are in that file
   too.
+
+### 5c. The PowerShell tool
+
+From Claude Code's tools reference (not checked against a transcript written on Windows: none was
+available). On Windows without Git Bash it is the only shell tool; elsewhere it is opt-in.
+Merlin treats it as it treats `Bash`:
+
+- A `tool_use` named `PowerShell` with `input` `{command, description, timeout, run_in_background}`,
+  the fields of `Bash`. The digest counts it in `toolsByName["PowerShell"]`, finds the bead events
+  of its commands, the directories it worked in, and the background jobs it started, as for Bash.
+  Unproven: that its background-start result says `Command running in background with ID: <id>`
+  as Bash's does (the digest looks for that sentence; a differently worded result starts no job).
+- The command is read by a PowerShell reader, not the POSIX one (`internal/beads/powershell.go`).
+  Statements end at a newline, `;`, `|`, `&&` or `||`; a backtick before a line break joins
+  lines; `#` and `<# #>` are comments; `'...'` (a doubled `''` is one quote) and `"..."` (backtick
+  escapes) quote, as do here-strings `@'`/`@"` ... `'@`/`"@`; `&` before a command is the call
+  operator; a backslash is an ordinary character. `bd`, `git`, `claude`, `codex` and `pi`
+  are found by their file name, with a path or `.exe`.
+- Directory changes are `cd`, `chdir`, `sl`, `Set-Location`, `Push-Location` and `pushd`, in any
+  letter case, with a path or `-Path` / `-LiteralPath`; `Pop-Location` / `popd` undoes a push made
+  in the same statement list. `~` is the home directory derived from the session's own `cwd`
+  (`C:\Users\<name>`), never the host's. Unknown after: a variable or subexpression in the path
+  (`$dir`, `$env:X`, `$(...)`, `(...)`), a wildcard, `cd -`, a bare `cd`, a drive-relative
+  or provider path (`D:x`, `HKLM:\`), `-StackName`, an option Merlin does not know, a `Pop-Location`
+  that cannot be matched to a push, and any directory change inside a script block or group
+  (the commands of the block are listed with the directory at its entry, and the directory
+  after it is unknown). Not seen: a directory change made by a script or function the command
+  calls, `Invoke-Expression`, `Start-Job`, `Start-Process`, `powershell -Command "..."` and
+  `cmd /c ...`; `Start-Job` and `Start-Process` are not background jobs.
+- Variables (`$x`, `$env:X`), subexpressions and splats in a word leave a `$` in it: the word is
+  unknown, never guessed.
 
 ## 6. Compaction
 

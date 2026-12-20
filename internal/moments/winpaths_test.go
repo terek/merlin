@@ -39,3 +39,10 @@ func TestWindowsSessionPaths(t *testing.T) {
 		t.Errorf("worktrees: %d hits, want 1", got)
 	}
 }
+
+// PowerShell counts as a shell wherever Bash does.
+func TestPowerShellIsAShell(t *testing.T) {
+	if got := workCalls(map[string]int64{"PowerShell": 3, "Edit": 2, "Read": 9}); got != 5 {
+		t.Errorf("workCalls = %d, want 5", got)
+	}
+}

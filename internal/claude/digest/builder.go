@@ -74,12 +74,13 @@ type toolUse struct {
 	file string // file_path of an Edit / Write / NotebookEdit input
 }
 
-// bashCall is a Bash tool_use waiting for its tool_result.
+// bashCall is a Bash or PowerShell tool_use waiting for its tool_result.
 type bashCall struct {
 	script string
-	cwd    string    // working directory of the record that made the call
-	msg    int       // index into Builder.msgs
-	at     time.Time // of the assistant line
+	sh     beads.Shell // the shell that reads the script
+	cwd    string      // working directory of the record that made the call
+	msg    int         // index into Builder.msgs
+	at     time.Time   // of the assistant line
 }
 
 // beadCall is a bead event of a Bash call and the message that made the call.
@@ -698,17 +699,17 @@ func (b *Builder) assistant(r *transcript.Record, ts time.Time, pos int) {
 			}
 			if f := touchedFile(blk); f != "" {
 				m.work = append(m.work, workCall{dir: xpath.Dir(f), abs: xpath.IsAbs(f), edit: true})
-			} else if script, ok := bashScript(blk); ok {
-				d := beads.RunDir(script, cwd)
+			} else if script, sh, ok := shellCall(blk); ok {
+				d := beads.RunDirIn(sh, script, cwd)
 				m.work = append(m.work, workCall{dir: d, abs: xpath.IsAbs(d)})
 			}
 			if blk.IsAgentSpawn() {
 				b.spawn(blk, m, ts)
 			}
 			b.jobCall(blk, m, ts)
-			if script, ok := bashScript(blk); ok && blk.ID != "" {
+			if script, sh, ok := shellCall(blk); ok && blk.ID != "" {
 				if _, dup := b.bash[blk.ID]; !dup {
-					b.bash[blk.ID] = bashCall{script: script, cwd: cwd, msg: idx, at: ts}
+					b.bash[blk.ID] = bashCall{script: script, sh: sh, cwd: cwd, msg: idx, at: ts}
 				}
 			}
 		}
@@ -734,7 +735,7 @@ func (b *Builder) spawn(blk transcript.Block, m *msgState, ts time.Time) {
 // bashResult records the bead events of a Bash call. res is nil for a call without a result;
 // at is when the result arrived (the call's time when there is none).
 func (b *Builder) bashResult(id string, call bashCall, res *beads.Result, at time.Time) {
-	for _, ev := range beads.Parse(call.script, call.cwd, res) {
+	for _, ev := range beads.ParseIn(call.sh, call.script, call.cwd, res) {
 		if at.IsZero() {
 			at = call.at
 		}

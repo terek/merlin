@@ -25,12 +25,16 @@ type Result struct {
 // with --json and the bare id with `bd q`. A confirmed write that no call in the script names
 // (a wrapper script that runs bd) gives an event of its own.
 func Parse(script, cwd string, res *Result) []model.BeadEvent {
+	return parse(Posix, script, cwd, res)
+}
+
+func parse(sh Shell, script, cwd string, res *Result) []model.BeadEvent {
 	if !strings.Contains(script, "bd") && (res == nil || !strings.Contains(res.Output, "✓ ")) {
 		return nil
 	}
 	var calls []call
 	listCwd, listed := "", false
-	for _, c := range commands(script, cwd) {
+	for _, c := range commandsIn(sh, script, cwd) {
 		if !isBd(c.words) {
 			continue
 		}

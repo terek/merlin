@@ -307,7 +307,7 @@ func (b *Builder) endState() model.EndState {
 	return model.EndUnknown
 }
 
-// beadEvents returns the bead events of the Bash calls, including those of calls that have
+// beadEvents returns the bead events of the Bash and PowerShell calls, including those of calls that have
 // no result yet, with the calling message's id and turn.
 func (b *Builder) beadEvents() []model.BeadEvent {
 	calls := slices.Clone(b.beads)
@@ -323,7 +323,7 @@ func (b *Builder) beadEvents() []model.BeadEvent {
 	})
 	for _, id := range ids {
 		call := b.bash[id]
-		for _, ev := range beads.Parse(call.script, call.cwd, nil) {
+		for _, ev := range beads.ParseIn(call.sh, call.script, call.cwd, nil) {
 			ev.At, ev.ToolUseID = call.at, id
 			calls = append(calls, beadCall{ev: ev, msg: call.msg})
 		}

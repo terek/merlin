@@ -15,8 +15,8 @@ import (
 // editTools change files. Pi's built-ins are lower case (edit, write).
 var editTools = []string{"Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch", "edit", "write"}
 
-// shellTools run a shell command: Claude Code's Bash, Pi's bash, Codex's shell calls.
-var shellTools = []string{"Bash", "bash", "shell", "exec_command"}
+// shellTools run a shell command: Claude Code's Bash and PowerShell, Pi's bash, Codex's shell calls.
+var shellTools = []string{"Bash", "PowerShell", "bash", "shell", "exec_command"}
 
 // delegateTools hand work to another agent.
 var delegateTools = []string{"Agent", "Task"}

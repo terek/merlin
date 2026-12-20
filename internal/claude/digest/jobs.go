@@ -12,7 +12,7 @@ import (
 	"github.com/terek/merlin/internal/model"
 )
 
-// A background job is a Bash call with run_in_background, or a Monitor call. The call's
+// A background job is a Bash or PowerShell call with run_in_background, or a Monitor call. The call's
 // result names the task the harness started (format notes §5b); the task's later reports are
 // task notifications, and an agent can also read its output (TaskOutput) or stop it (TaskStop).
 
@@ -35,8 +35,8 @@ func (b *Builder) jobCall(blk transcript.Block, m *msgState, ts time.Time) {
 	}
 	_ = json.Unmarshal(blk.Input, &in) // a mistyped input leaves the fields empty
 	switch blk.Name {
-	case "Bash", "Monitor":
-		if blk.Name == "Bash" && !in.RunInBackground {
+	case "Bash", "PowerShell", "Monitor":
+		if blk.Name != "Monitor" && !in.RunInBackground {
 			return
 		}
 		if _, dup := b.jobPending[blk.ID]; dup {

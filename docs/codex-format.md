@@ -185,6 +185,34 @@ What `internal/codex/hooks` writes and reads, checked against Codex 0.164's own 
   fixed script path, so trust survives reinstalls and binary upgrades. Merlin never writes
   `config.toml`; `merlin hooks status` reads it.
 
+## Shell commands
+
+`CommandExecution.command` is the argv Codex ran. Its shape comes from the Codex source at tag
+`rust-v0.179.0`, `codex-rs/core/src/shell.rs` (`Shell::derive_exec_args`), not from a rollout
+written on Windows (none was available):
+
+| Shell | argv |
+|---|---|
+| zsh, bash, sh | `[<shell>, "-lc" (login shell) or "-c", <script>]` |
+| PowerShell (`powershell`, `pwsh`; a full path, `.exe` or not) | `[<shell>, "-NoProfile" (only when not a login shell), "-Command", <script>]` |
+| cmd | `[<cmd>, "/c", <script>]` |
+
+- Merlin reads a PowerShell argv with `internal/beads`' PowerShell reader: the script is what follows
+  `-Command` (or `-c`), after any of `-NoLogo`, `-NoProfile` (Codex's own `extract_powershell_command`
+  accepts exactly these flags, in any letter case). Any other flag, or no `-Command`, is not a
+  form Codex writes: the argv is then joined and read as a POSIX script, as before. A `cmd /c`
+  script is not read: it is joined with its argv and read as POSIX, which finds a `bd` call only
+  when it starts the script.
+- Codex prefixes a PowerShell script with `try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}`
+  and a newline (`codex-rs/shell-command/src/powershell.rs`, `prefix_powershell_script_with_utf8`),
+  but only in `core/src/tools/runtimes/unified_exec.rs`, after the events were built from the
+  unprefixed command, so a rollout most likely never holds it. Merlin removes exactly that
+  prefix if it finds it. Unverified: whether any Codex version records it. Another prefix, a
+  Windows sandbox preamble (`mxc_pwsh_cwd.ps1`, only when the Mxc sandbox is asked for), is
+  not removed.
+- `exec_command` calls (`function_call`) carry `cmd` and `workdir` and are not parsed for shell
+  syntax: the digest's jobs come from their outputs (below).
+
 ## Background processes
 
 Codex does not push a finished command's output to the model. `exec_command` (`function_call`,

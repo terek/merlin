@@ -863,37 +863,77 @@ func (p *parser) fileChanges(tr *turnRec, unknownPrefix string, changes map[stri
 // command records the bead events of a finished shell command.
 func (p *parser) command(id string, argv json.RawMessage, cwd, status, output string, exit *int, at time.Time) {
 	t := p.t
-	script := shellScript(argv)
+	script, sh := shellScript(argv)
 	if script == "" {
 		return
 	}
 	if p.cur >= 0 {
-		t.Turns[p.cur].Work = append(t.Turns[p.cur].Work, workCall{dir: beads.RunDir(script, fileURLPath(cwd))})
+		t.Turns[p.cur].Work = append(t.Turns[p.cur].Work, workCall{dir: beads.RunDirIn(sh, script, fileURLPath(cwd))})
 	}
 	res := &beads.Result{Output: output, Failed: (exit != nil && *exit != 0) || (status != "" && status != "completed")}
 	var msg string
 	if n := len(t.Usage); n > 0 && t.Usage[n-1].Turn == p.cur {
 		msg = t.Usage[n-1].ResponseID
 	}
-	for _, ev := range beads.Parse(script, fileURLPath(cwd), res) {
+	for _, ev := range beads.ParseIn(sh, script, fileURLPath(cwd), res) {
 		ev.At, ev.ToolUseID, ev.MessageID = at, id, msg
 		t.Beads = append(t.Beads, beadRec{ev: ev, turn: p.cur})
 	}
 }
 
-// shellScript is the script a CommandExecution ran: the last argument of `<shell> -c` /
-// `-lc`, else the arguments joined by spaces. A plain string is taken as it is.
-func shellScript(raw json.RawMessage) string {
+// shellScript is the script a CommandExecution ran and the shell that reads it: the last
+// argument of `<shell> -c` / `-lc`, the argument after `-Command` of a PowerShell
+// (`<powershell|pwsh> [-NoProfile] -Command <script>`, docs/codex-format.md, Shell commands), else the arguments
+// joined by spaces. A plain string is taken as it is.
+func shellScript(raw json.RawMessage) (string, beads.Shell) {
 	var argv []string
 	if json.Unmarshal(raw, &argv) != nil {
 		var s string
 		_ = json.Unmarshal(raw, &s)
-		return s
+		return s, beads.Posix
+	}
+	if script, ok := powershellScript(argv); ok {
+		return script, beads.PowerShell
 	}
 	if n := len(argv); n >= 3 && (argv[n-2] == "-c" || argv[n-2] == "-lc") {
-		return argv[n-1]
+		return argv[n-1], beads.Posix
 	}
-	return strings.Join(argv, " ")
+	return strings.Join(argv, " "), beads.Posix
+}
+
+// utf8OutputPrefix is what Codex puts before a PowerShell script when it runs it
+// (codex-rs/shell-command/src/powershell.rs); a rollout is not known to hold it, but it is
+// not the user's command if one does.
+const utf8OutputPrefix = "try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\n"
+
+// powershellScript is the script of a `powershell` / `pwsh` argv: the shell's own flags
+// -NoLogo and -NoProfile, then -Command (or -c) and the script. Another flag, or none, is not
+// a form Codex writes, and is left to the caller.
+func powershellScript(argv []string) (string, bool) {
+	if len(argv) < 3 {
+		return "", false
+	}
+	exe := argv[0]
+	if i := strings.LastIndexAny(exe, `\/`); i >= 0 {
+		exe = exe[i+1:]
+	}
+	exe = strings.ToLower(exe)
+	exe = strings.TrimSuffix(exe, ".exe")
+	if exe != "powershell" && exe != "pwsh" {
+		return "", false
+	}
+	for i := 1; i < len(argv)-1; i++ {
+		switch strings.ToLower(argv[i]) {
+		case "-nologo", "-noprofile":
+		case "-command", "-c":
+			script := strings.Join(argv[i+1:], " ")
+			script = strings.TrimPrefix(strings.TrimLeft(script, " \t\r\n"), utf8OutputPrefix)
+			return script, true
+		default:
+			return "", false
+		}
+	}
+	return "", false
 }
 
 // fileURLPath is the path of a file:// URL; anything else is returned as it is. A Windows
