@@ -2,7 +2,9 @@
 // A repository's key is its git common dir (`/home/dev/acme/.git`), whose base name is `.git`
 // or `.bare`: a name is never read off the key when the API gives one.
 
-const segments = (path: string) => path.split(/[\\/]+/).filter(Boolean)
+import { isAbsolutePath, pathSegments } from './pathform'
+
+const segments = pathSegments
 
 /**
  * The display name of a repository from its key, the rule of `repos.Name` in Go: the base name;
@@ -57,8 +59,9 @@ export function placeLabels(items: readonly { key: string; name: string }[]): st
 
 /** What tells a remote apart without its host: `github.com/acme/app` -> `acme/app`; a local path keeps its last two directories. */
 function remoteTail(remote: string): string {
+  // a local remote is a path in the form of its machine (`/srv/git/app`, `C:/srv/git/app`); a URL or `host/path` is cut on "/"
+  if (isAbsolutePath(remote)) return segments(remote).slice(-2).join('/')
   const parts = remote.split('/').filter(Boolean)
-  if (remote.startsWith('/')) return parts.slice(-2).join('/')
   return parts.length > 1 ? parts.slice(1).join('/') : remote
 }
 

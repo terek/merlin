@@ -4,6 +4,16 @@
 
 import type { GroupDim, OverviewBead, OverviewLane, OverviewSlot, OverviewSpan } from '../../api/types'
 import { formatMoney } from '../../lib/format'
+import {
+  homeDir,
+  isAbsolutePath,
+  isUnder,
+  isWindowsPath,
+  joinPath,
+  parsePath,
+  pathSegments,
+  tildePath,
+} from '../../lib/pathform'
 import { homeOf } from '../../lib/places'
 import { dayStart, daysBefore, localDay } from '../../lib/time'
 import { HOLD_MS } from '../spend/timeline'
@@ -430,7 +440,7 @@ export function sortLanes(
 ): OverviewLane[] {
   const byBead = tree?.by === 'bead'
   const lanePlace = (l: OverviewLane) =>
-    byBead ? (l.bead ? beadPath(l.bead, tree?.beads) : null) : l.dir ? displayPath(l.dir, home).split('/') : null
+    byBead ? (l.bead ? beadPath(l.bead, tree?.beads) : null) : l.dir ? displayParts(l.dir, home) : null
   const val = (l: OverviewLane): number | string =>
     s.key === 'start'
       ? (l.startedAt ?? '')
@@ -660,7 +670,10 @@ export function searchLanes(lanes: OverviewLane[], rawTerm: string, hits?: Reado
 /** The `in` of the sessions with no value for the key. */
 export const NONE_SEL = '-'
 
-const splitPath = (p: string): string[] => p.split(/[\\/]+/).filter(Boolean)
+const splitPath = pathSegments
+
+/** The root of a path in its own form (`C:\`, `/`); '' for a relative or non-path value. */
+const placeRoot = (p: string): string => parsePath(p).root
 
 /** A session's value of the key ('' for none). */
 export function placeOf(l: OverviewLane, by: By, beads?: Beads): string {
@@ -711,6 +724,7 @@ export function underPath(key: string, sel: string | null, by: By): boolean {
   if (sel === null) return true
   if (sel === NONE_SEL) return key === ''
   if (!key) return false
+  if (by !== 'bead' && placeRoot(sel) !== placeRoot(key)) return false
   const want = splitPath(sel)
   const have = placeParts(key, by)
   return want.length <= have.length && want.every((s, i) => have[i] === s)
@@ -733,9 +747,12 @@ export function displayPath(sel: string, home: string | undefined, by?: By): str
   if (sel === NONE_SEL) return '(none)'
   // a bead path is shown as the id of its last segment
   if (by === 'bead') return sel.split('/').pop() ?? sel
-  if (home && sel === home) return '~'
-  if (home && sel.startsWith(`${home}/`)) return `~${sel.slice(home.length)}`
-  return sel
+  return tildePath(sel, home)
+}
+
+/** The elements of a folder as shown (`~` for the home), for ordering: split on the separator of the path's own form. */
+function displayParts(dir: string, home: string | undefined): string[] {
+  return displayPath(dir, home).split(isWindowsPath(dir) ? '\\' : '/')
 }
 
 /** The node that stands for `path` (a folder inside a compacted chain is its node), if the tree has one. */
@@ -852,14 +869,12 @@ export interface PlaceTree {
   none?: PlaceItem
 }
 
-const HOME = /^\/(?:Users|home)\/[^/]+/
-
-/** The home directory the paths share, if they do: the most common `/Users/<u>` or `/home/<u>` prefix. */
+/** The home directory the paths share, if they do: the most common `/Users/<u>`, `/home/<u>` or `C:\\Users\\<u>` prefix. */
 export function inferHome(paths: readonly string[]): string | undefined {
   const n = new Map<string, number>()
   for (const p of paths) {
-    const m = HOME.exec(p)
-    if (m && (p.length === m[0].length || p[m[0].length] === '/')) n.set(m[0], (n.get(m[0]) ?? 0) + 1)
+    const h = homeDir(p)
+    if (h) n.set(h, (n.get(h) ?? 0) + 1)
   }
   let best: string | undefined
   for (const [h, c] of [...n].sort((a, b) => (a[0] < b[0] ? -1 : 1))) if (c > (n.get(best ?? '') ?? 0)) best = h
@@ -872,30 +887,36 @@ interface Trie {
   children: Map<string, Trie>
   place?: PlaceItem
   host?: boolean
+  /** A Windows path: the labels of a compacted chain join with a backslash. */
+  windows?: boolean
 }
 
 /**
  * The segments of a place, as shown (`~` for the home, a leading `/` on the first segment of an
- * absolute path) and the real path prefix each one stands for.
+ * absolute POSIX path, the drive `C:` or the share `\\\\host\\share` first for a Windows one) and the real path
+ * prefix each one stands for, in the path's own form.
  */
 function placeSegments(
   key: string,
   by: By,
   home: string | undefined,
-): { segs: string[]; paths: string[]; host: boolean } {
-  const isPath = key.startsWith('/') || /^[A-Za-z]:[\\/]/.test(key)
+): { segs: string[]; paths: string[]; host: boolean; windows?: boolean } {
+  const isPath = isAbsolutePath(key)
   const parts = placeParts(key, by)
-  const abs = key.startsWith('/') ? '/' : ''
-  const real = parts.map((_, j) => abs + parts.slice(0, j + 1).join('/'))
+  const { root, windows } = parsePath(key)
+  const real = parts.map((_, j) => joinPath(root, parts.slice(0, j + 1)))
   if (by === 'remote' && !isPath) return { segs: parts, paths: real, host: true }
-  if (home && (key === home || key.startsWith(`${home}/`))) {
-    const rest = parts.slice(home.split('/').filter(Boolean).length)
+  if (home && isUnder(key, home)) {
+    const rest = parts.slice(pathSegments(home).length)
+    const sep = isWindowsPath(home) ? '\\' : '/'
     return {
       segs: ['~', ...rest],
-      paths: [home, ...rest.map((_, j) => `${home}/${rest.slice(0, j + 1).join('/')}`)],
+      paths: [home, ...rest.map((_, j) => `${home}${sep}${rest.slice(0, j + 1).join(sep)}`)],
       host: false,
+      windows: isWindowsPath(home) || undefined,
     }
   }
+  if (windows) return { segs: [root.slice(0, -1), ...parts], paths: [root, ...real], host: false, windows }
   return {
     segs: parts.length ? [key.startsWith('/') ? `/${parts[0]}` : parts[0], ...parts.slice(1)] : [],
     paths: real,
@@ -905,7 +926,7 @@ function placeSegments(
 
 /**
  * `text` cut at the start so that it fits, keeping its end: `…/work/merlin/web`. `fits` says whether a string
- * fits the cell. The cut falls on a `/` when the tail still has one; a last segment too long for the cell
+ * fits the cell. The cut falls on a separator (`/`, or `\` in a Windows path) when the tail still has one; a last segment too long for the cell
  * is cut inside (`…rge-name`).
  */
 export function fitTail(text: string, fits: (s: string) => boolean): string {
@@ -919,7 +940,7 @@ export function fitTail(text: string, fits: (s: string) => boolean): string {
     if (fits(at(mid))) hi = mid
     else lo = mid + 1
   }
-  const slash = text.indexOf('/', lo)
+  const slash = text.indexOf(text.startsWith('~\\') || isWindowsPath(text) ? '\\' : '/', lo)
   return slash > 0 && slash < text.length - 1 ? at(slash) : at(lo)
 }
 
@@ -937,12 +958,12 @@ export function buildPlaceTree(items: readonly PlaceItem[], by: By, home: string
       none = it
       continue
     }
-    const { segs, paths, host } = placeSegments(it.key, by, home)
+    const { segs, paths, host, windows } = placeSegments(it.key, by, home)
     let at = root
     segs.forEach((seg, d) => {
       let next = at.children.get(seg)
       if (!next) {
-        next = { seg, path: paths[d], children: new Map(), host: host && d === 0 ? true : undefined }
+        next = { seg, path: paths[d], children: new Map(), host: host && d === 0 ? true : undefined, windows }
         at.children.set(seg, next)
       }
       at = next
@@ -968,7 +989,12 @@ export function buildPlaceTree(items: readonly PlaceItem[], by: By, home: string
     // (not in the bead tree: a prefix is a heading of its own, and a bead is one node)
     if (by !== 'bead' && !own && kids.length === 1) {
       const [only] = kids
-      return { ...only, label: `${t.seg}/${only.label}`, chain: [t.path, ...only.chain], host: t.host || undefined }
+      return {
+        ...only,
+        label: `${t.seg}${t.windows ? '\\' : '/'}${only.label}`,
+        chain: [t.path, ...only.chain],
+        host: t.host || undefined,
+      }
     }
     return node
   }
@@ -980,7 +1006,7 @@ export function buildPlaceTree(items: readonly PlaceItem[], by: By, home: string
         : idLess(b.label, a.label)
           ? 1
           : 0
-      : comparePlace(a.label.split('/'), b.label.split('/'))) || (a.id < b.id ? -1 : 1)
+      : comparePlace(a.label.split(/[\\/]/), b.label.split(/[\\/]/))) || (a.id < b.id ? -1 : 1)
   const sortTree = (ns: PlaceNode[]): PlaceNode[] => {
     for (const n of ns) sortTree(n.children)
     return ns.sort(byName)

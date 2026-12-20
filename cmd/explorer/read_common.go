@@ -21,6 +21,7 @@ import (
 	"github.com/terek/merlin/internal/model"
 	"github.com/terek/merlin/internal/paths"
 	"github.com/terek/merlin/internal/store"
+	"github.com/terek/merlin/internal/xpath"
 )
 
 // harnessTitle is a harness's product name; an unlisted harness is named by its name.
@@ -120,7 +121,9 @@ func loadWorld(name string) (*world, error) {
 
 // projectLabels gives every project path the shortest trailing part of the path that is
 // unique among the projects: usually the last element, "acme/app" when two projects end
-// in "app".
+// in "app". The form of each path decides how it is read: a Windows path (`C:\dev\app`,
+// UNC, either slash) is cut into elements, compared without regard to case among Windows
+// paths, and labelled like a POSIX one (`acme/app`), as the web UI does.
 func projectLabels(all []string) map[string]string {
 	uniq := map[string]bool{}
 	for _, p := range all {
@@ -128,13 +131,17 @@ func projectLabels(all []string) map[string]string {
 	}
 	out := map[string]string{}
 	for p := range uniq {
+		if xpath.IsWindows(p) {
+			out[p] = windowsLabel(p, uniq)
+			continue
+		}
 		parts := strings.Split(strings.TrimRight(p, "/"), "/")
 		label := p
 		for n := 1; n <= len(parts); n++ {
 			cand := strings.Join(parts[len(parts)-n:], "/")
 			clash := false
 			for q := range uniq {
-				if q != p && (q == cand || strings.HasSuffix(q, "/"+cand)) {
+				if q != p && !xpath.IsWindows(q) && (q == cand || strings.HasSuffix(q, "/"+cand)) {
 					clash = true
 					break
 				}
@@ -152,6 +159,62 @@ func projectLabels(all []string) map[string]string {
 	return out
 }
 
+// winElems cuts a Windows-form path into its root (`C:\` or `\\host\share\`) and the
+// elements below it, in the canonical spelling of xpath.Clean.
+func winElems(p string) (root string, elems []string) {
+	c := xpath.Clean(p)
+	// Dir of a path directly under the root, or the root itself, is the root.
+	root = c
+	for d := xpath.Dir(root); d != root; d = xpath.Dir(root) {
+		root = d
+	}
+	rest := strings.TrimPrefix(c, root)
+	if rest == "" {
+		return root, nil
+	}
+	return root, strings.Split(rest, `\`)
+}
+
+// windowsLabel is the shortest trailing part of Windows path p that no other Windows
+// project in all ends with, case ignored; the whole path when none is unique.
+func windowsLabel(p string, all map[string]bool) string {
+	root, es := winElems(p)
+	if len(es) == 0 {
+		return root
+	}
+	for n := 1; n <= len(es); n++ {
+		cand := es[len(es)-n:]
+		clash := false
+		for q := range all {
+			if q == p || !xpath.IsWindows(q) {
+				continue
+			}
+			if _, qs := winElems(q); hasSuffixFold(qs, cand) {
+				if xpath.Clean(q) != xpath.Clean(p) {
+					clash = true
+					break
+				}
+			}
+		}
+		if !clash {
+			return strings.Join(cand, "/")
+		}
+	}
+	return xpath.Clean(p)
+}
+
+func hasSuffixFold(es, tail []string) bool {
+	if len(tail) > len(es) {
+		return false
+	}
+	for i, t := range tail {
+		if !strings.EqualFold(es[len(es)-len(tail)+i], t) {
+			return false
+		}
+	}
+	return true
+}
+
 func (w *world) label(project string) string {
 	if l, ok := w.projects[project]; ok {
 		return l
@@ -159,7 +222,16 @@ func (w *world) label(project string) string {
 	return lastElem(project)
 }
 
+// lastElem is the last element of a project path: the form of the path decides how it is
+// split. A root is its own label.
 func lastElem(p string) string {
+	if xpath.IsWindows(p) {
+		root, es := winElems(p)
+		if len(es) == 0 {
+			return root
+		}
+		return es[len(es)-1]
+	}
 	p = strings.TrimRight(p, "/")
 	if i := strings.LastIndex(p, "/"); i >= 0 && i < len(p)-1 {
 		return p[i+1:]
@@ -235,12 +307,22 @@ func (w *world) resolveSession(arg string) (model.SessionKey, error) {
 
 // resolveProject maps a --project value to a project directory. It accepts the path, the
 // harness storage key, or a trailing part of the path ("app", "acme/app"). A trailing
-// part that fits several projects is an error listing them.
+// part that fits several projects is an error listing them. For a Windows project either
+// slash works, in the path and in the trailing part, and case is ignored.
 func (w *world) resolveProject(arg string) (string, error) {
 	if arg == "" {
 		return "", nil
 	}
 	trimmed := strings.TrimRight(arg, "/")
+	argWin := xpath.IsWindows(arg)
+	var tail []string // the trailing part as elements, for Windows projects
+	if !argWin {
+		for _, e := range strings.FieldsFunc(arg, func(r rune) bool { return r == '/' || r == '\\' }) {
+			if e != "." {
+				tail = append(tail, e)
+			}
+		}
+	}
 	var paths []string
 	seen := map[string]bool{}
 	for _, d := range w.sessions {
@@ -250,6 +332,16 @@ func (w *world) resolveProject(arg string) (string, error) {
 		seen[d.Project] = true
 		if d.Project == trimmed || d.ProjectKey == arg {
 			return d.Project, nil
+		}
+		if xpath.IsWindows(d.Project) {
+			if argWin {
+				if strings.EqualFold(xpath.Clean(d.Project), xpath.Clean(arg)) {
+					return d.Project, nil
+				}
+			} else if _, es := winElems(d.Project); len(tail) > 0 && hasSuffixFold(es, tail) {
+				paths = append(paths, d.Project)
+			}
+			continue
 		}
 		if strings.HasSuffix(d.Project, "/"+strings.TrimLeft(trimmed, "/")) {
 			paths = append(paths, d.Project)
@@ -549,13 +641,32 @@ func shellQuote(s string) string {
 
 // resumeCommand is what to type to pick a session up again, from the directory it was
 // started in (Claude Code finds a session by that directory). Empty when the harness has
-// no resume command.
+// no resume command. A session that ran on Windows (its directory is a Windows path) gets
+// a line for Windows PowerShell 5.1, which has no `&&`.
 func resumeCommand(harness, project, id string) string {
 	resume := describeHarness(harness).ResumeCommand(id)
 	if resume == "" || project == "" {
 		return resume
 	}
+	if xpath.IsWindows(project) {
+		return "Set-Location -LiteralPath " + psQuote(project) + "; " + resume
+	}
 	return "cd " + shellQuote(project) + " && " + resume
+}
+
+// psQuote is s as a PowerShell single-quoted string: the quote and its curly look-alikes
+// (U+2018 to U+201B, which PowerShell reads as quotes too) are doubled.
+func psQuote(s string) string {
+	var b strings.Builder
+	b.WriteByte('\'')
+	for _, r := range s {
+		b.WriteRune(r)
+		if r == '\'' || r >= '\u2018' && r <= '\u201b' {
+			b.WriteRune(r)
+		}
+	}
+	b.WriteByte('\'')
+	return b.String()
 }
 
 func plural(n int, one, many string) string {

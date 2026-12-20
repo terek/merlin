@@ -79,3 +79,28 @@ describe('remoteLabels', () => {
     expect(remoteLabels(['', 'github.com/acme/app'])).toEqual(['', 'acme/app'])
   })
 })
+
+describe('Windows places', () => {
+  test('repoName and placeLabels read a Windows key', () => {
+    expect(repoName('C:\\w\\acme\\.git')).toBe('acme')
+    expect(repoName('C:/w/acme/.bare')).toBe('acme')
+    expect(repoName('\\\\host\\share\\app.git')).toBe('app')
+    expect(
+      placeLabels([
+        { key: 'C:\\w\\acme\\main', name: 'main' },
+        { key: 'C:/w/ops/main', name: 'main' },
+        { key: 'C:\\w\\acme\\feature', name: 'feature' },
+      ]),
+    ).toEqual(['acme/main', 'ops/main', 'feature'])
+  })
+  test('a local remote on Windows is a path: its last two directories', () => {
+    expect(remoteLabels(['C:/srv/git/app', 'github.com/acme/app', '/srv/git/web', '\\\\nas\\git\\tool'])).toEqual([
+      'git/app',
+      'acme/app',
+      'git/web',
+      'tool',
+    ])
+    // two paths ending alike keep the whole key
+    expect(remoteLabels(['C:/a/git/app', 'D:/b/git/app'])).toEqual(['C:/a/git/app', 'D:/b/git/app'])
+  })
+})

@@ -3,12 +3,14 @@ package main
 import (
 	"fmt"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/terek/merlin/internal/engine"
 	"github.com/terek/merlin/internal/term"
+	"github.com/terek/merlin/internal/xpath"
 )
 
 // Shared pieces of the styled (terminal) output of serve, scan and help. None of it runs
@@ -64,7 +66,35 @@ func failLine(p term.Profile, cmd string, err error) string {
 // tilde shows the user's home directory as ~.
 func tilde(path string) string {
 	h, err := os.UserHomeDir()
-	if err != nil || h == "" || h == "/" {
+	if err != nil {
+		return path
+	}
+	return tildeIn(h, path, runtime.GOOS == "windows")
+}
+
+// tildeIn is path with the home directory h as ~. The form of h decides how the two are
+// compared: a Windows home (`C:\Users\dev`) matches the path with either slash, and
+// without regard to case when foldCase is set (a Windows host); the rest of a matched
+// path is written with backslashes. A POSIX home is a plain prefix test, as it was.
+func tildeIn(h, path string, foldCase bool) string {
+	if h == "" || h == "/" {
+		return path
+	}
+	if xpath.IsWindows(h) {
+		hc, pc := xpath.Clean(h), xpath.Clean(path)
+		if !xpath.IsWindows(path) || len(pc) < len(hc) || strings.HasSuffix(hc, `\`) {
+			return path
+		}
+		head := pc[:len(hc)]
+		if head != hc && !(foldCase && strings.EqualFold(head, hc)) {
+			return path
+		}
+		switch rest := pc[len(hc):]; {
+		case rest == "":
+			return "~"
+		case rest[0] == '\\':
+			return "~" + rest
+		}
 		return path
 	}
 	if path == h {

@@ -1,5 +1,6 @@
 // Mock of the Explorer API at realistic scale, for developing the views without a daemon:
 //   MOCK_PORT=7451 bun run mock        (default port 7452)
+//   MOCK_WINDOWS=1                      the same history with Windows paths
 // It serves every endpoint of docs/api.md (filters, paging, search, cost with split, the event
 // stream), over the generated data set of gen.ts. All text in it is invented. The responses are
 // typed by src/api/types.ts. Vite proxies /api to it with EXPLORER_API=http://127.0.0.1:<port>.
@@ -45,6 +46,7 @@ import {
   placeMatches,
   repos,
 } from './places'
+import { windowsMouth } from './windows'
 
 const port = Number(process.env.MOCK_PORT ?? 7452)
 // Written by a throwaway program over synthetic digests (no real history); see docs/moments.md.
@@ -1761,16 +1763,19 @@ async function engage(req: Request): Promise<Response> {
   return json(200, { moment: b.moment, action: b.action })
 }
 
+// MOCK_WINDOWS=1 serves the same history with Windows paths (dev/windows.ts)
+const asHost = process.env.MOCK_WINDOWS ? windowsMouth : (h: (req: Request) => Response | Promise<Response>) => h
+
 Bun.serve({
   hostname: '127.0.0.1',
   port,
   idleTimeout: 0,
-  fetch: (req) => {
+  fetch: asHost((req) => {
     const path = new URL(req.url).pathname
     if (req.method === 'POST' && path === '/api/upgrade') return upgrade(req)
     if (req.method === 'POST' && path === '/api/moments/engage') return engage(req)
     return route(req)
-  },
+  }),
 })
 console.log(
   `mock API on http://127.0.0.1:${port}: ${ds.sessions.length} sessions, ${ds.scripted.reduce((a, l) => a + l.count, 0)} scripted runs, big session ${ds.bigId}`,

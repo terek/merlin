@@ -9,6 +9,7 @@ import (
 
 	"github.com/terek/merlin/internal/catalog"
 	"github.com/terek/merlin/internal/model"
+	"github.com/terek/merlin/internal/xpath"
 )
 
 func init() {
@@ -171,7 +172,7 @@ func (p *printer) header(d *model.SessionDigest, in catalog.SessionInfo) {
 		proj += "   branch " + strings.Join(d.GitBranches, ", ")
 	}
 	p.kv("project", proj)
-	if d.Cwd != "" && d.Cwd != d.Project {
+	if d.Cwd != "" && d.Cwd != d.Project && !(xpath.IsWindows(d.Cwd) && strings.EqualFold(xpath.Clean(d.Cwd), xpath.Clean(d.Project))) {
 		p.kv("cwd", d.Cwd+"   (where it ended up)")
 	}
 	kind := string(d.Kind)
