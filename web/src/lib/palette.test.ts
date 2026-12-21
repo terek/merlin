@@ -5,8 +5,8 @@ const mix = (hue: string, n: number) => `color-mix(in srgb, var(--${hue}) ${n}%,
 
 describe('modelColor', () => {
   test('hue by family', () => {
-    expect(modelColor('claude-opus-5-5')).toBe('var(--series-1)')
-    expect(modelColor('claude-sonnet-5-5')).toBe('var(--series-2)')
+    expect(modelColor('claude-opus-5-6')).toBe('var(--series-1)')
+    expect(modelColor('claude-sonnet-5-6')).toBe('var(--series-2)')
     expect(modelColor('claude-haiku-5-5')).toBe('var(--series-3)')
     expect(modelColor('claude-fable-5-2')).toBe('var(--series-4)')
     expect(modelColor('gpt-6.3-astra')).toBe('var(--model-astra)')
@@ -16,6 +16,8 @@ describe('modelColor', () => {
   })
   test('versions are lightness steps, the newest in full colour', () => {
     expect(modelColor('claude-haiku-5-5')).toBe('var(--series-3)')
+    expect(modelColor('claude-opus-5-5')).toBe(mix('series-1', 65))
+    expect(modelColor('claude-sonnet-5-5')).toBe(mix('series-2', 65))
     expect(modelColor('claude-haiku-4-5-20251001')).toBe(mix('series-3', 65))
     expect(modelColor('claude-3-5-haiku-20241022')).toBe(mix('series-3', 40))
     expect(modelColor('claude-3-haiku-20240307')).toBe(mix('series-3', 40))

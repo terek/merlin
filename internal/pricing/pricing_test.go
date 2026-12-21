@@ -461,7 +461,7 @@ func TestBuiltin(t *testing.T) {
 	}
 }
 
-// TestModels202612 pins the models added from the vendors' pricing pages read 2026-12-13:
+// TestModels202612 pins the models added from the vendors' pricing pages read 2026-12-13 and 2026-12-21:
 // 100,000 each of input, cache read and output (below every long-context threshold), standard and fast, and the dated API ids.
 func TestModels202612(t *testing.T) {
 	tab := Default()
@@ -478,6 +478,9 @@ func TestModels202612(t *testing.T) {
 		{"claude-opus-4-1-20250805", 91.5, 91.5},
 		{"claude-opus-4", 91.5, 91.5},
 		{"claude-opus-4-20250514", 91.5, 91.5},
+		{"claude-opus-5-6", 4 + 0.2 + 20, 2 * 24.2},
+		{"claude-opus-5-6[1m]", 24.2, 2 * 24.2},
+		{"claude-sonnet-5-6", 2 + 0.1 + 10, 12.1},
 		{"gpt-6.3-astra", 8 + 0.4 + 40, 2 * 48.4},
 		{"gpt-6.2-astra", 8 + 0.4 + 40, 2 * 48.4},
 		{"gpt-6.2-sol", 2 + 0.1 + 10, 2 * 12.1},

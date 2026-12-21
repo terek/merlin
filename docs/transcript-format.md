@@ -518,10 +518,12 @@ all lines. Ignore them.
 | `claude-mythos-5` | 10 | 50 | 1.00 | pricing page, read 2026-12-13 |
 | `claude-fable-5-1` | 10 | 50 | 0.25 | verified against `cost-state` |
 | `claude-fable-5` | 10 | 50 | 1.00 | verified against `cost-state` (5 of 6 windows exact to the cent) |
+| `claude-opus-5-6` | 4 | 20 | 0.20 | pricing page, read 2026-12-21; fast mode |
 | `claude-opus-5-5` | 4 | 20 | 0.20 | verified |
 | `claude-opus-5` | 5 | 25 | 0.50 | verified |
 | `claude-opus-4-8`, `-4-7`, `-4-6` | 5 | 25 | 0.50 | cache read assumed |
 | `claude-opus-4-1`, `claude-opus-4` | 15 | 75 | 1.50 | pricing page, read 2026-12-13 (retired) |
+| `claude-sonnet-5-6` | 2 | 10 | 0.10 | pricing page, read 2026-12-21; no fast mode |
 | `claude-sonnet-5-5` | 2 | 10 | 0.10 | verified against `cost-state` from Claude Code 2.1.302; 2.1.289 and earlier reported it at 0.20: the digest prices each window's reported tokens with this table and keeps the difference as the window's `rateDiffUSD`, apart from the overhead |
 | `claude-sonnet-5` | 2 | 10 | 0.20 | verified |
 | `claude-sonnet-4-6` | 3 | 15 | 0.30 | cache read assumed |
@@ -531,7 +533,7 @@ all lines. Ignore them.
 - Cache write = input price × 1.25 for `ephemeral_5m`, × 2 for `ephemeral_1h` (verified:
   main sessions write 1h, subagents write 5m).
 - Cache read is **not** a fixed fraction of input; it is per model.
-- `usage.speed == "fast"` doubles the price (fable 5.2, mythos 5.2, opus 5 / 5.5 / 4.8 only) (assumed).
+- `usage.speed == "fast"` doubles the price (fable 5.2, mythos 5.2, opus 5 / 5.5 / 5.6 / 4.8 only) (assumed).
 - `cost-state.modelUsage` keys can carry a `[1m]` suffix (`claude-opus-5-5[1m]`); strip it.
 - A model missing from the table must be reported as unpriced, not priced at zero silently.
 

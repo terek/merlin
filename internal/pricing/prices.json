@@ -6,6 +6,7 @@
   "fastModels": [
     "claude-fable-5-2",
     "claude-mythos-5-2",
+    "claude-opus-5-6",
     "claude-opus-5-5",
     "claude-opus-5",
     "claude-opus-4-8",
@@ -62,6 +63,13 @@
       "status": "verified",
       "note": "pricing page, read 2026-12-13 (limited availability); not yet checked against cost-state"
     },
+    "claude-opus-5-6": {
+      "input": 4,
+      "output": 20,
+      "cacheRead": 0.2,
+      "status": "verified",
+      "note": "pricing page, read 2026-12-21: cache read 0.05x input, fast mode 8/40 (2x); not yet checked against cost-state"
+    },
     "claude-opus-5-5": { "input": 4, "output": 20, "cacheRead": 0.2, "status": "verified" },
     "claude-opus-5": { "input": 5, "output": 25, "cacheRead": 0.5, "status": "verified" },
     "claude-opus-4-8": {
@@ -99,6 +107,13 @@
       "cacheRead": 1.5,
       "status": "verified",
       "note": "Anthropic pricing page, read 2026-12-13 (retired); API id claude-opus-4-20250514"
+    },
+    "claude-sonnet-5-6": {
+      "input": 2,
+      "output": 10,
+      "cacheRead": 0.1,
+      "status": "verified",
+      "note": "pricing page, read 2026-12-21: cache read 0.05x input, no fast mode; not yet checked against cost-state"
     },
     "claude-sonnet-5-5": {
       "input": 2,
