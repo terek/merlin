@@ -180,10 +180,12 @@ try {
   $scratchHome = Join-Path $work 'home'
   New-Item -ItemType Directory -Force -Path $scratchHome | Out-Null
   $save = @{}
-  foreach ($n in 'HOME', 'USERPROFILE', 'MERLIN_HOME', 'CODEX_HOME', 'PI_CODING_AGENT_DIR', 'CLAUDE_CONFIG_DIR') { $save[$n] = [Environment]::GetEnvironmentVariable($n) }
+  foreach ($n in 'HOME', 'USERPROFILE', 'MERLIN_HOME', 'CODEX_HOME', 'PI_CODING_AGENT_DIR', 'CLAUDE_CONFIG_DIR', 'MERLIN_RELEASES_URL') { $save[$n] = [Environment]::GetEnvironmentVariable($n) }
   $env:HOME = $scratchHome; $env:USERPROFILE = $scratchHome
   $env:MERLIN_HOME = Join-Path $scratchHome 'merlin'; $env:CODEX_HOME = Join-Path $scratchHome 'codex'
   $env:PI_CODING_AGENT_DIR = Join-Path $scratchHome 'pi'; $env:CLAUDE_CONFIG_DIR = Join-Path $scratchHome 'claude'
+  # No releases (404): serve must not reach GitHub, or it downloads the latest release in advance into $dir.
+  $env:MERLIN_RELEASES_URL = "http://127.0.0.1:$port/no-releases"
   $running = Start-Process -FilePath (Join-Path $dir 'merlin.exe') -PassThru -NoNewWindow `
     -ArgumentList 'serve', '--no-hooks', '--no-auto-upgrade', '--port', '7478' `
     -RedirectStandardOutput (Join-Path $work 'serve.out') -RedirectStandardError (Join-Path $work 'serve.err')
