@@ -199,6 +199,15 @@ try {
     if (-not $running.HasExited) { Stop-Process -Id $running.Id -Force }
     $running.WaitForExit()
   }
+  # After its first upgrade serve is a supervisor with the daemon as a child: killing the
+  # supervisor must take the child along, or it keeps merlin.exe locked.
+  $left = @()
+  for ($i = 0; $i -lt 25; $i++) {
+    $left = @(Get-Process merlin -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($dir) })
+    if ($left.Count -eq 0) { break }
+    Start-Sleep -Milliseconds 200
+  }
+  Check ($left.Count -eq 0) 'stopping merlin serve stopped its child too'
   Start-Sleep -Seconds 1
   $r = Run-Install $good $dir
   Check ($r.Code -eq 0) 'run after it exited: exit code 0'

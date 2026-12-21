@@ -97,6 +97,13 @@ func (s *supervisor) run() int {
 		from = s.ownVersion
 	}
 	was := s.ownVersion // the version of what ran before this launch
+	// On Windows the child is put in a job that dies with this process, so killing the
+	// supervisor does not leave the daemon running. A safety net: failing is only logged.
+	job, jobErr := newChildJob()
+	jobWarned := jobErr != nil
+	if jobErr != nil {
+		logLine(s.home, "auto-upgrade: cannot make a job object, a killed supervisor will leave its child running: %v", jobErr)
+	}
 	for n := 1; ; n++ {
 		dest, err := resolveDest()
 		if err != nil {
@@ -121,6 +128,12 @@ func (s *supervisor) run() int {
 		if err := cmd.Start(); err != nil {
 			logLine(s.home, "auto-upgrade: cannot start %s: %v", dest, err)
 			return 1
+		}
+		if jobErr == nil {
+			if jerr := job.add(cmd.Process); jerr != nil && !jobWarned {
+				jobWarned = true
+				logLine(s.home, "auto-upgrade: cannot put the child in the job object, a killed supervisor will leave it running: %v", jerr)
+			}
 		}
 		done := make(chan error, 1)
 		go func() { done <- cmd.Wait() }()

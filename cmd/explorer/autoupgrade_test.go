@@ -282,6 +282,7 @@ func envHas(env []string, kv string) bool {
 }
 
 func TestRestartSelf(t *testing.T) {
+	setVar(t, &hostOS, "linux") // the exec path; Windows has its own tests (supervise_test.go)
 	home := quietEnv(t)
 	real := installed(t, "0.6.2")
 	calls := captureExec(t)
@@ -315,6 +316,7 @@ func TestRestartSelf(t *testing.T) {
 }
 
 func TestRollbackRestoresPreviousBinary(t *testing.T) {
+	setVar(t, &hostOS, "linux") // the exec path; Windows has its own tests (supervise_test.go)
 	home := quietEnv(t)
 	real := installed(t, "0.6.3") // this process is the new version
 	prev := filepath.Join(filepath.Dir(real), prevName)
@@ -359,6 +361,7 @@ func TestRollbackRestoresPreviousBinary(t *testing.T) {
 }
 
 func TestRollbackWithoutPrevious(t *testing.T) {
+	setVar(t, &hostOS, "linux") // the exec path; Windows has its own tests (supervise_test.go)
 	home := quietEnv(t)
 	real := installed(t, "0.6.3")
 	calls := captureExec(t)
