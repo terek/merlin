@@ -4,6 +4,8 @@ What changed in each release of Merlin Explorer for the people using it, newest 
 
 ## Unreleased
 
+## 0.12.1 — 2026-12-21
+
 - Prices for Claude Opus 5.6 and Sonnet 5.6: sessions on them are no longer lower bounds.
 - On Windows, `merlin serve` now upgrades itself like on macOS and Linux (per `merlin autoupgrade`), restarting in the same window and rolling back a release that fails to start.
 - Codex subagents are named by their task, as Codex shows them; the nickname is kept beside it.
