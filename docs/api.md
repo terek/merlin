@@ -1456,8 +1456,7 @@ forbidden_origin`, so a page on another site cannot trigger it) and `Content-Typ
 application/json` (else `415 unsupported_media_type`). A body that is not JSON, or has no
 `version`, is `400 invalid_parameter`. `409 conflict` says why nothing was done: the version is
 not the available one, nothing is available, an install is already under way, the state is
-`blocked` (the message is its reason), or this is a development build. Where the daemon cannot
-restart itself (Windows) the route does not exist: `404`, and the `update` event says `manual`. Any other failure
+`blocked` (the message is its reason), or this is a development build. Any other failure
 (download, signature, replacing the file) is `500 internal` with the message; the state goes
 back to `available` and a second request retries.
 
@@ -1505,9 +1504,9 @@ data: {"key":{"harness":"claude","id":"16161616-0000-4000-8000-000000000001"},"s
 - `update` carries `state`: `available` (found, not downloaded), `downloading`, `ready` (downloaded
   and verified, so installing is instant), `installing`, `blocked`, or `manual`; `state` is absent
   when the version is empty. `reason` is set for `blocked` (the directory of the binary cannot be
-  written; the text names the `sudo` command that installs it), for `manual` (this daemon neither
-  installs nor restarts itself, as on Windows: the text says to run `merlin upgrade` and restart
-  `merlin serve`; there is no `POST /api/upgrade` there) and, for `available`, says why the last
+  written; the text names the `sudo` command that installs it), for `manual` (no daemon sends it
+  since Windows restarts itself, in 0.12.1; the UI still shows its reason, with no button) and, for
+  `available`, says why the last
   download failed. A change of `state` or `reason` alone is sent again. `merlin serve` downloads a
   release it does not install in the background, so that `ready` is usually what a page sees. A
   development build never downloads.

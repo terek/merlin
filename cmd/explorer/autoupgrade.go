@@ -276,7 +276,7 @@ func (a *autoUpgrader) install(ctx context.Context, logf func(string, ...any), t
 	a.installed = true
 	a.stagedV, a.stagedSum = "", ""
 	a.mu.Unlock()
-	logf("auto-upgrade: installed %s at %s (previous kept as %s)", target, dest, prevName)
+	logf("auto-upgrade: installed %s at %s (the previous binary is kept beside it)", target, dest)
 	return true
 }
 
