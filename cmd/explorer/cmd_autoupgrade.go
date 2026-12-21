@@ -57,11 +57,6 @@ var autoupgradeArgs = map[string]config.UpgradePolicy{
 // allows at once, as `merlin upgrade` would. The setting is the point: once it is saved,
 // a failed install is only a warning (serve tries again), and the exit code stays 0.
 func autoupgradeSet(out, errw io.Writer, home string, pol config.UpgradePolicy) int {
-	if pol != config.UpgradeOff && !selfRestarts() {
-		fmt.Fprintf(errw, "merlin autoupgrade: auto-upgrade is not available on Windows yet, so nothing was changed.\n"+
-			"merlin serve reports new releases; merlin upgrade installs one. Then restart merlin serve: press Ctrl+C in its window, then run merlin serve.\n")
-		return 1
-	}
 	if err := config.SetAutoUpgrade(home, pol); err != nil {
 		fmt.Fprintf(errw, "merlin autoupgrade: %v\n", err)
 		return 1
@@ -130,9 +125,6 @@ func autoupgradeStatus(w io.Writer, home string) {
 	state := string(pol)
 	if pol == config.UpgradePatch {
 		state = "on, patch releases only"
-	}
-	if !selfRestarts() && pol != config.UpgradeOff {
-		state, src = "off", noAutoUpgrade+"; "+src
 	}
 	fmt.Fprintf(w, "auto-upgrade: %s (%s)\n", state, src)
 	fmt.Fprintf(w, "running:      merlin %s\n", version)

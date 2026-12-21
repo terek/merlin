@@ -148,13 +148,22 @@ func runServe(args []string) int {
 	case err == nil:
 		return 0
 	case errors.Is(err, daemon.ErrRestart):
-		// Run has shut down: the lock and the listener are released. Exec keeps the PID.
-		if err := restartSelf(home, au.wasInstalled()); err != nil {
-			return fail(fmt.Errorf("restarting after an upgrade: %w", err))
+		// Run has shut down: the lock and the listener are released. Exec keeps the PID; on
+		// Windows the answer is the code to exit with (see supervise.go).
+		err := restartSelf(home, au.wasInstalled())
+		var st exitStatus
+		if errors.As(err, &st) {
+			return int(st)
 		}
+		return fail(fmt.Errorf("restarting after an upgrade: %w", err))
 	case os.Getenv(upgradedFromEnv) != "" && !started(d) && !isLocked(err):
 		// The binary we just upgraded to cannot start: go back to the one that could.
-		if rerr := rollback(home, err); rerr != nil {
+		rerr := rollback(home, err)
+		var st exitStatus
+		if errors.As(rerr, &st) {
+			return int(st) // Windows: the supervisor starts the restored binary
+		}
+		if rerr != nil {
 			if fancy {
 				fmt.Fprintln(os.Stderr, failLine(pe, "serve", rerr))
 			} else {
@@ -166,23 +175,16 @@ func runServe(args []string) int {
 }
 
 // wireUpgrades connects the daemon to the auto-upgrader: the periodic check (which also
-// reports releases it does not install) and, where merlin can restart itself, the watch for a
-// binary that someone else replaced. Where it cannot (Windows), there is no binary watch, so
-// nothing ever asks the daemon to restart.
+// reports releases it does not install) and the watch for a binary that someone else replaced
+// (merlin upgrade, the installer).
 func wireUpgrades(opts *daemon.Options, au *autoUpgrader, every time.Duration) {
 	opts.Upgrade, opts.UpgradeInterval = au.run, every
-	if selfRestarts() {
-		opts.BinaryChanged = au.binaryChanged
-	}
+	opts.BinaryChanged = au.binaryChanged
 }
 
 // installHook is server.Options.Install: the web UI's install button, which puts a release in
-// place and restarts the daemon into it. It is nil (no such route) where merlin does not restart
-// itself; the update event then tells the UI to show the command instead.
+// place and restarts the daemon into it.
 func installHook(au *autoUpgrader, restart func()) func(context.Context, string) error {
-	if !selfRestarts() {
-		return nil
-	}
 	return func(ctx context.Context, v string) error {
 		if err := au.installNow(ctx, v); err != nil {
 			return err

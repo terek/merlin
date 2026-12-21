@@ -37,13 +37,10 @@ const (
 // host to ask whether `merlin serve` is running.
 var (
 	hostOS, hostArch = runtime.GOOS, runtime.GOARCH
-	// selfRestarts says whether merlin serve may install a release by itself and restart into
-	// it. It cannot on Windows yet (merlin-dsj.11): a running .exe is not replaced by an exec.
-	selfRestarts   = func() bool { return hostOS != "windows" }
-	releasesURL    = "https://github.com/terek/merlin/releases"
-	executablePath = os.Executable
-	homeDir        = paths.Home
-	healthURL      = func() string {
+	releasesURL      = "https://github.com/terek/merlin/releases"
+	executablePath   = os.Executable
+	homeDir          = paths.Home
+	healthURL        = func() string {
 		home, err := paths.Home()
 		if err != nil {
 			return ""
@@ -109,7 +106,7 @@ func upgrade(w io.Writer, check, force bool, want string) error {
 		} else {
 			fmt.Fprintf(w, "merlin %s is up to date (latest release: %s).\n", cur, latest)
 		}
-		if home, err := homeDir(); err == nil && selfRestarts() {
+		if home, err := homeDir(); err == nil {
 			if pol, _ := upgradePolicy(home, false); pol == config.UpgradePatch {
 				fmt.Fprintln(w, patchReport(cur, home))
 			}
@@ -193,9 +190,6 @@ func upgradeTo(w io.Writer, check, force bool, want string) error {
 // undoWarning says, when auto-upgrade would move the install off the pinned version v,
 // that it will and how to stop it; "" when it would not (or cannot be told).
 func undoWarning(home, v string) string {
-	if !selfRestarts() {
-		return "" // serve installs nothing by itself here
-	}
 	pol, src := upgradePolicy(home, false)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -246,18 +240,11 @@ func install(w io.Writer, cur, target string) error {
 	}
 	fmt.Fprintf(w, "✓ installed %s (merlin %s)\n", dest, target)
 
-	if !selfRestarts() {
-		fmt.Fprintln(w, restartHow)
-		return nil
-	}
 	if v := runningServeVersion(); v != "" && v != target {
 		fmt.Fprintf(w, "The running merlin serve (%s) switches to %s within a minute.\n", v, target)
 	}
 	return nil
 }
-
-// restartHow tells a person where merlin serve does not restart itself what to do after an upgrade.
-const restartHow = "The new version is used once merlin serve is restarted: press Ctrl+C in its window, then run: merlin serve"
 
 // installerCommand is the installer to run by hand on this OS; version, when set, pins a release.
 func installerCommand(version string) string {
@@ -353,14 +340,24 @@ func stageRelease(ctx context.Context, dest, latest string) (string, error) {
 	if err := codesignCheck(ctx, name); err != nil {
 		return fail(err)
 	}
-	out, err := exec.CommandContext(ctx, name, "version").Output()
+	got, err := binaryVersion(ctx, name)
 	if err != nil {
 		return fail(fmt.Errorf("the downloaded binary does not run on this machine: %w", err))
 	}
-	if got := strings.TrimSpace(string(out)); got != "merlin "+latest {
-		return fail(fmt.Errorf("the downloaded binary reports %q, want %q", got, "merlin "+latest))
+	if got != latest {
+		return fail(fmt.Errorf("the downloaded binary reports %q, want %q", "merlin "+got, "merlin "+latest))
 	}
 	return name, nil
+}
+
+// binaryVersion runs `<path> version` and returns the version it reports ("0.6.3" for
+// "merlin 0.6.3"); the output is returned as it is when it has no such prefix.
+func binaryVersion(ctx context.Context, path string) (string, error) {
+	out, err := exec.CommandContext(ctx, path, "version").Output()
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimPrefix(strings.TrimSpace(string(out)), "merlin "), nil
 }
 
 // fetchSignedSums downloads release v's SHA256SUMS and SHA256SUMS.sig from base and

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -81,14 +82,23 @@ func freePrevName(dir string) (string, error) {
 // swapRunning installs staged as dest while dest may be running:
 //
 //  1. earlier previous binaries are removed where they can be (a running one stays);
+//
+// then replaceRunning does the rest:
+//
 //  2. dest is renamed to a free previous name (.merlin.prev, else .merlin.prev.<n>); if that
 //     fails nothing has changed;
 //  3. staged is renamed to dest; if that fails, the previous file is renamed back to dest, and
 //     the error says the old merlin is still installed;
 //  4. if even that fails, nothing is at dest: the error names both files and what to do.
 func swapRunning(staged, dest string) error {
+	sweepPrev(filepath.Dir(dest))
+	return replaceRunning(staged, dest)
+}
+
+// replaceRunning is steps 2 to 4 of swapRunning, for a caller that keeps the previous
+// binaries: merlin serve rolling back puts one of them at dest, and must not sweep it away.
+func replaceRunning(staged, dest string) error {
 	dir := filepath.Dir(dest)
-	sweepPrev(dir)
 	prev, err := freePrevName(dir)
 	if err != nil {
 		return err
@@ -110,4 +120,30 @@ func swapRunning(staged, dest string) error {
 		return fmt.Errorf("cannot put the new merlin in place (%s to %s): %w; the old one is still installed", staged, dest, err)
 	}
 	return nil
+}
+
+// windowsPrev is the previous binary to roll back to: the one beside dest that reports version
+// from (what the failing process was upgraded from). It is not always .merlin.prev: while an
+// older binary is still running (the supervisor's own file, after a first upgrade) that name
+// is taken and the previous one is .merlin.prev.<n>. When none reports from, it is .merlin.prev.
+func windowsPrev(dir, from string) string {
+	if from != "" {
+		for i := 0; i < 1000; i++ {
+			name := prevName
+			if i > 0 {
+				name = fmt.Sprintf("%s.%d", prevName, i)
+			}
+			p := filepath.Join(dir, name)
+			if _, err := os.Lstat(p); err != nil {
+				continue
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			got, err := binaryVersion(ctx, p)
+			cancel()
+			if err == nil && got == from {
+				return p
+			}
+		}
+	}
+	return filepath.Join(dir, prevName)
 }

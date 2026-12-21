@@ -109,9 +109,8 @@ func (f *fakeRelease) start(t *testing.T) {
 
 // installed puts a fake current binary at <dir>/bin/merlin (merlin.exe on Windows), reached
 // through a symlink the way a Homebrew-style install would be (where symlinks can be made),
-// and points executablePath at the link. It also lets the test's serve upgrade and restart
-// itself, which is what merlin does everywhere but on Windows; a test of the Windows
-// behaviour calls asWindows afterwards.
+// and points executablePath at the link. A test of the Windows behaviour calls asWindows
+// afterwards.
 func installed(t *testing.T, current string) string {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir()) // macOS: /var is /private/var
@@ -130,7 +129,6 @@ func installed(t *testing.T, current string) string {
 		}
 		link = real
 	}
-	setVar(t, &selfRestarts, func() bool { return true })
 	t.Cleanup(prefetches.Wait) // background downloads end before the directory goes
 	setVar(t, &version, current)
 	setVar(t, &executablePath, func() (string, error) { return link, nil })
@@ -169,13 +167,12 @@ func skipUnwritable(t *testing.T) {
 }
 
 // asWindows makes the code under test behave as on Windows: the release target, the swap, the
-// hints, and a serve that neither upgrades nor restarts itself. Call it after installed(t, ...).
+// hints, and a serve that restarts through a supervisor. Call it after installed(t, ...).
 // The files of the test stay those of the real OS, so on macOS and Linux this exercises the
 // Windows logic only as far as it does not need Windows to run.
 func asWindows(t *testing.T) {
 	t.Helper()
 	setVar(t, &hostOS, "windows")
-	setVar(t, &selfRestarts, func() bool { return false })
 	setVar(t, &renameDelay, 0)
 }
 

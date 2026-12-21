@@ -30,8 +30,8 @@ Works in Windows PowerShell 5.1 and PowerShell 7, on x64 and arm64, without admi
 rights. It checks the SHA-256 the same way, installs `merlin.exe` in
 `%LOCALAPPDATA%\Programs\merlin` and adds that folder to your user `PATH`; open a new terminal
 to use it. The same `MERLIN_VERSION` and `MERLIN_INSTALL_DIR` apply. The files are not
-code-signed, so Windows may warn when you first run `merlin.exe`. `merlin upgrade` works, but
-Merlin does not upgrade itself on Windows yet. In WSL, use the Linux installer inside WSL.
+code-signed, so Windows may warn when you first run `merlin.exe`. `merlin upgrade` and
+[auto-upgrade](#auto-upgrade) work as on macOS and Linux. In WSL, use the Linux installer inside WSL.
 
 ## First run
 
@@ -138,7 +138,9 @@ With it on, `merlin serve` checks at startup, before it indexes anything, and th
 when there is a newer release it downloads it and verifies the signature and checksums (an
 unsigned or badly signed release is never installed; there is no override),
 replaces the binary and re-executes itself (same PID, same port; in-flight indexing finishes
-first). Progress is in `merlin.log` (`auto-upgrade: ...`). The previous binary is kept as
+first). Windows cannot replace a running program, so there the `merlin serve` you started stays
+as a small parent process after its first upgrade and runs the daemon as a child in the same
+window; Ctrl+C stops both, and later upgrades restart only the child. Progress is in `merlin.log` (`auto-upgrade: ...`). The previous binary is kept as
 `.merlin.prev` beside it; if the new version cannot start, the previous one is put back and the
 bad version is recorded in `~/.merlin/upgrade.json` and not tried again (and not reported as
 available either). Development builds (`make build`) neither upgrade themselves nor check, and an

@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -43,14 +42,7 @@ const (
 	stateReady       = "ready"
 	stateInstalling  = "installing"
 	stateBlocked     = "blocked"
-	stateManual      = "manual" // this platform cannot install by itself; the reason says what to do
 )
-
-// manualReason is what the UI shows where merlin serve cannot install a release itself.
-const manualReason = "Run merlin upgrade in a terminal, then restart merlin serve: press Ctrl+C in its window, then run merlin serve."
-
-// noAutoUpgrade is why auto-upgrade is off where merlin serve cannot restart itself.
-const noAutoUpgrade = "not available on Windows yet; merlin serve only reports new releases, merlin upgrade installs one"
 
 // prefetches counts the background downloads in flight, for tests to wait on.
 var prefetches sync.WaitGroup
@@ -196,9 +188,6 @@ func (a *autoUpgrader) run(ctx context.Context, logf func(string, ...any)) bool 
 		return false
 	}
 	pol, src := upgradePolicy(a.home, a.off)
-	if !selfRestarts() && pol != config.UpgradeOff {
-		pol, src = config.UpgradeOff, noAutoUpgrade
-	}
 	switch cur, ok := parseVersion(version); {
 	case pol == config.UpgradeOff:
 		a.once(logf, "auto-upgrade: off ("+src+")")
@@ -247,7 +236,7 @@ func (a *autoUpgrader) run(ctx context.Context, logf func(string, ...any)) bool 
 	}
 	if known {
 		a.report(logf, pol, latest)
-		if v := a.available(); v != "" && selfRestarts() { // nothing installs it here, so nothing is downloaded
+		if v := a.available(); v != "" {
 			a.prefetch(ctx, logf, v)
 		}
 	}
@@ -301,9 +290,7 @@ func (a *autoUpgrader) report(logf func(string, ...any), pol config.UpgradePolic
 	}
 	a.setAvailable(latest)
 	tail := "merlin upgrade installs it, merlin autoupgrade keeps merlin current"
-	if !selfRestarts() {
-		tail = "merlin upgrade installs it, then restart merlin serve"
-	} else if pol == config.UpgradeOn {
+	if pol == config.UpgradeOn {
 		tail = "auto-upgrade could not install it (see above); merlin upgrade installs it"
 	}
 	a.once(logf, fmt.Sprintf("update: merlin %s is available (running %s); %s", latest, version, tail))
@@ -341,9 +328,6 @@ func (a *autoUpgrader) update() server.UpdateEvent {
 	defer a.mu.Unlock()
 	if a.avail == "" {
 		return server.UpdateEvent{}
-	}
-	if !selfRestarts() {
-		return server.UpdateEvent{Version: a.avail, State: stateManual, Reason: manualReason}
 	}
 	return server.UpdateEvent{Version: a.avail, State: a.state, Reason: a.reason}
 }
@@ -496,9 +480,6 @@ func (a *autoUpgrader) prefetch(ctx context.Context, logf func(string, ...any), 
 // time when that is still byte for byte what was downloaded, and downloads again otherwise
 // (the request waits). Refusals wrap server.ErrConflict.
 func (a *autoUpgrader) installNow(ctx context.Context, v string) error {
-	if !selfRestarts() {
-		return server.Conflict("merlin serve does not install or restart itself on this system; run merlin upgrade, then restart merlin serve")
-	}
 	if isDevVersion(version) {
 		return server.Conflict("this is a development build (%s); it does not upgrade itself", version)
 	}
@@ -571,9 +552,6 @@ func (a *autoUpgrader) installNow(ctx context.Context, v string) error {
 // binaryChanged is daemon.Options.BinaryChanged: the installed file changed (merlin
 // upgrade, install.sh) and now reports a different version than this process.
 func (a *autoUpgrader) binaryChanged() bool {
-	if !selfRestarts() {
-		return false
-	}
 	cur, err := a.sig()
 	if err != nil || cur == a.baseline {
 		return false
@@ -584,12 +562,12 @@ func (a *autoUpgrader) binaryChanged() bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, dest, "version").Output()
+	got, err := binaryVersion(ctx, dest)
 	if err != nil {
 		return false // maybe mid-write; the baseline stays, so the next check looks again
 	}
 	a.baseline = cur
-	return strings.TrimSpace(string(out)) != "merlin "+version
+	return got != version
 }
 
 // upgradeState is $MERLIN_HOME/upgrade.json.
@@ -655,15 +633,16 @@ func envWith(env []string, key, val string) []string {
 	return out
 }
 
-// errNoRestart is what the restart paths return where merlin does not restart itself.
-var errNoRestart = errors.New("merlin does not restart itself on this system")
-
-// restartSelf re-execs the installed binary with the same arguments, in this process, so
-// the PID stays. Only a failed exec returns. upgraded is true when this process installed
-// the binary itself: the next process then watches for a failed start (see rollback).
+// restartSelf restarts merlin serve into the installed binary, with the same arguments. upgraded
+// is true when this process installed the binary itself: the next process then watches for a
+// failed start (see rollback).
+//
+// Where there is an exec (everywhere but Windows) it replaces this process, so the PID stays,
+// and only a failed exec returns. Windows has none: see restartOnWindows. There the result is
+// an exitStatus, which says what this process must exit with.
 func restartSelf(home string, upgraded bool) error {
-	if !selfRestarts() {
-		return errNoRestart
+	if hostOS == "windows" {
+		return restartOnWindows(home, upgraded)
 	}
 	dest, err := resolveDest()
 	if err != nil {
@@ -678,11 +657,13 @@ func restartSelf(home string, upgraded bool) error {
 }
 
 // rollback runs in the process that follows an auto-upgrade when it fails to start: it puts
-// .merlin.prev back, records this version as bad, and re-execs the restored binary without
-// upgradedFromEnv (so it cannot loop). Only a failure returns.
+// .merlin.prev back, records this version as bad, and restarts the restored binary without
+// upgradedFromEnv (so it cannot loop). Only a failure returns, except on Windows, where the
+// result is the exitStatus that makes the supervisor start the restored binary.
 func rollback(home string, cause error) error {
-	if !selfRestarts() {
-		return errNoRestart
+	windows := hostOS == "windows"
+	if windows && !supervised() {
+		return errNotSupervised
 	}
 	dest, err := resolveDest()
 	if err != nil {
@@ -691,10 +672,21 @@ func rollback(home string, cause error) error {
 	if err := markBad(home, version); err != nil {
 		logLine(home, "auto-upgrade: cannot record %s as bad: %v", version, err)
 	}
+	from := os.Getenv(upgradedFromEnv)
+	if windows {
+		// This binary runs, so it cannot be overwritten: it is moved aside, as an install does,
+		// and the previous one takes its place.
+		prev := windowsPrev(filepath.Dir(dest), from)
+		if err := replaceRunning(prev, dest); err != nil {
+			return fmt.Errorf("cannot roll back %s: %w", version, err)
+		}
+		logLine(home, "auto-upgrade: rolled back %s (%v) to the previous binary, was %s", version, cause, from)
+		return exitStatus(exitRestartPlain)
+	}
 	prev := filepath.Join(filepath.Dir(dest), prevName)
 	if err := os.Rename(prev, dest); err != nil {
 		return fmt.Errorf("cannot roll back %s: %w", version, err)
 	}
-	logLine(home, "auto-upgrade: rolled back %s (%v) to the previous binary, was %s", version, cause, os.Getenv(upgradedFromEnv))
+	logLine(home, "auto-upgrade: rolled back %s (%v) to the previous binary, was %s", version, cause, from)
 	return execBinary(dest, os.Args, envWith(os.Environ(), upgradedFromEnv, ""))
 }

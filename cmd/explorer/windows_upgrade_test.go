@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,7 +19,6 @@ import (
 
 	"github.com/terek/merlin/internal/config"
 	"github.com/terek/merlin/internal/daemon"
-	"github.com/terek/merlin/internal/server"
 )
 
 // Tests of merlin upgrade where a running .exe cannot be overwritten or deleted. The ones that
@@ -137,10 +136,7 @@ func TestUpgradeReplacesARunningBinary(t *testing.T) {
 		if prev := prevFiles(real); len(prev) != 1 || reports(t, prev[0]) != "merlin 0.3.0" {
 			t.Errorf("previous binaries: %v", prev)
 		}
-		if windows && !strings.Contains(out.String(), "once merlin serve is restarted: press Ctrl+C") {
-			t.Errorf("no word on restarting serve:\n%s", out.String())
-		}
-		if !windows && strings.Contains(out.String(), "Ctrl+C") {
+		if strings.Contains(out.String(), "Ctrl+C") {
 			t.Errorf("a restart instruction where serve restarts itself:\n%s", out.String())
 		}
 		if l := leftovers(t, filepath.Dir(real)); len(l) != 0 {
@@ -399,11 +395,11 @@ func TestWindowsHints(t *testing.T) {
 	}
 }
 
-// Where merlin serve cannot restart itself: no install, no prefetch, no watch for a new
-// binary, no restart, and a UI that is told what to run.
-func TestServeOnWindowsNeverUpgradesOrRestarts(t *testing.T) {
+// On Windows merlin serve installs releases and restarts like anywhere else: the periodic
+// check installs, the binary watch and the install button exist, and a supervised child
+// restarts by exit code.
+func TestServeOnWindowsUpgradesAndRestarts(t *testing.T) {
 	home := quietEnv(t) // auto-upgrade is on in config.json
-	t.Setenv("MERLIN_AUTO_UPGRADE", "1")
 	real := installed(t, "0.6.2")
 	asWindows(t)
 	rel := &fakeRelease{latest: "0.6.3"}
@@ -411,58 +407,77 @@ func TestServeOnWindowsNeverUpgradesOrRestarts(t *testing.T) {
 	calls := captureExec(t)
 	au := newAutoUpgrader(home, false)
 	var l logs
-	for range 3 {
-		if au.run(context.Background(), l.logf) {
-			t.Fatal("run installed a release")
-		}
+	old := startWaiting(t, real) // the running merlin serve: its file is moved aside, not replaced
+	if !au.run(context.Background(), l.logf) || !au.wasInstalled() {
+		t.Fatalf("run did not install, log:\n%s", l.text())
 	}
-	prefetches.Wait()
-	if rel.downloads != 0 || au.wasInstalled() || reports(t, real) != "merlin 0.6.2" {
-		t.Errorf("downloads %d, installed %v", rel.downloads, au.wasInstalled())
+	if got := reports(t, real); got != "merlin 0.6.3" {
+		t.Errorf("installed binary says %q", got)
 	}
-	if len(prevFiles(real)) != 0 || len(nextFiles(t, real)) != 0 {
-		t.Errorf("files appeared: %v %v", prevFiles(real), nextFiles(t, real))
+	if prev := prevFiles(real); len(prev) != 1 || reports(t, prev[0]) != "merlin 0.6.2" {
+		t.Errorf("previous binaries: %v", prev)
 	}
-	if l.count("not available on Windows yet") != 1 || l.count("auto-upgrade: off") != 1 {
-		t.Errorf("want the reason once, log:\n%s", l.text())
+	if strings.Contains(l.text(), "not available") || l.count("auto-upgrade: installed 0.6.3") != 1 {
+		t.Errorf("log:\n%s", l.text())
 	}
-	if l.count("update: merlin 0.6.3 is available") != 1 || !strings.Contains(l.text(), "then restart merlin serve") {
-		t.Errorf("the release is not reported, log:\n%s", l.text())
+	old.stop(t)
+
+	// A binary replaced from another terminal restarts serve.
+	if !au.binaryChanged() {
+		t.Error("binaryChanged is false for a new binary on Windows")
 	}
-	u := au.update()
-	if u.Version != "0.6.3" || u.State != stateManual || !strings.Contains(u.Reason, "merlin upgrade") || !strings.Contains(u.Reason, "Ctrl+C") {
+	writeFake(t, real, "0.7.0")
+	if !au.binaryChanged() {
+		t.Error("binaryChanged is false for another new binary")
+	}
+
+	// The daemon is wired with the binary watch, and the API has the install route.
+	var opts daemon.Options
+	wireUpgrades(&opts, au, time.Hour)
+	if opts.Upgrade == nil || opts.BinaryChanged == nil {
+		t.Errorf("Upgrade set %v, BinaryChanged set %v", opts.Upgrade != nil, opts.BinaryChanged != nil)
+	}
+	if installHook(au, func() {}) == nil {
+		t.Error("no install hook on Windows")
+	}
+	if u := au.update(); u.State != "" {
 		t.Errorf("update = %+v", u)
 	}
-	if err := au.installNow(context.Background(), "0.6.3"); !errors.Is(err, server.ErrConflict) {
-		t.Errorf("installNow = %v, want a conflict", err)
-	}
-	// A different binary on disk is not a reason to restart.
-	writeFake(t, real, "0.7.0")
-	if au.binaryChanged() {
-		t.Error("binaryChanged on Windows")
-	}
-	if err := restartSelf(home, true); !errors.Is(err, errNoRestart) {
+
+	// Restarting is the supervisor's business, not an exec.
+	t.Setenv(supervisedEnv, "1")
+	var st exitStatus
+	if err := restartSelf(home, au.wasInstalled()); !errors.As(err, &st) || st != exitRestartUpgraded {
 		t.Errorf("restartSelf = %v", err)
-	}
-	if err := rollback(home, errors.New("x")); !errors.Is(err, errNoRestart) {
-		t.Errorf("rollback = %v", err)
 	}
 	if len(*calls) != 0 {
 		t.Errorf("exec was called: %v", *calls)
 	}
+}
 
-	// The daemon is wired without the binary watch, and the API has no install route.
-	var opts daemon.Options
-	wireUpgrades(&opts, au, time.Hour)
-	if opts.Upgrade == nil || opts.BinaryChanged != nil {
-		t.Errorf("Upgrade set %v, BinaryChanged set %v", opts.Upgrade != nil, opts.BinaryChanged != nil)
+// A release found on Windows is downloaded ahead of time and the install button installs it.
+func TestWebInstallOnWindows(t *testing.T) {
+	home := cleanEnv(t) // auto-upgrade off: the release is reported
+	real := installed(t, "0.6.2")
+	asWindows(t)
+	rel := &fakeRelease{latest: "0.6.3"}
+	rel.start(t)
+	au := newAutoUpgrader(home, false)
+	var l logs
+	au.run(context.Background(), l.logf)
+	prefetches.Wait()
+	if u := au.update(); u.Version != "0.6.3" || u.State != stateReady {
+		t.Fatalf("update = %+v, log:\n%s", u, l.text())
 	}
-	if installHook(au, func() { t.Error("restart") }) != nil {
-		t.Error("an install hook on Windows")
+	if err := au.installNow(context.Background(), "0.6.3"); err != nil {
+		t.Fatal(err)
+	}
+	if got := reports(t, real); got != "merlin 0.6.3" || !au.wasInstalled() {
+		t.Errorf("installed binary says %q", got)
 	}
 }
 
-// Where it can restart itself, nothing of that changes.
+// Where it can restart itself on another system, nothing of that changes.
 func TestServeElsewhereStillWiresUpgrades(t *testing.T) {
 	home := quietEnv(t)
 	installed(t, "0.6.2")
@@ -476,52 +491,50 @@ func TestServeElsewhereStillWiresUpgrades(t *testing.T) {
 	if installHook(au, func() {}) == nil {
 		t.Error("no install hook")
 	}
-	if u := au.update(); u.State == stateManual {
-		t.Errorf("update = %+v", u)
-	}
 }
 
 func TestAutoupgradeOnWindows(t *testing.T) {
 	for _, pol := range []config.UpgradePolicy{config.UpgradeOn, config.UpgradePatch} {
 		t.Run(string(pol), func(t *testing.T) {
 			home := cleanEnv(t)
-			installed(t, "0.6.2")
+			real := installed(t, "0.6.2")
 			asWindows(t)
 			rel := &fakeRelease{latest: "0.6.3"}
 			rel.start(t)
 			code, out, errw := runSet(t, home, pol)
-			if code == 0 || out != "" || !strings.Contains(errw, "not available on Windows yet") {
+			if code != 0 || errw != "" || strings.Contains(out, "not available") {
 				t.Errorf("code %d, stdout %q, stderr %q", code, out, errw)
 			}
-			if _, err := os.Stat(filepath.Join(home, config.FileName)); err == nil {
-				t.Error("the config was written")
+			if c, _ := config.Load(home); c.AutoUpgrade != pol {
+				t.Errorf("config = %+v", c)
 			}
-			if rel.downloads != 0 || rel.checks != 0 {
-				t.Errorf("looked at the release server: %d checks, %d downloads", rel.checks, rel.downloads)
+			if got := reports(t, real); got != "merlin 0.6.3" {
+				t.Errorf("installed binary says %q", got)
+			}
+			if !strings.Contains(out, "A running merlin serve switches to a new binary within a minute") {
+				t.Errorf("stdout %q", out)
 			}
 		})
 	}
-	// off works, and status says what is so.
+	// status says what is so.
 	home := cleanEnv(t)
 	installed(t, "0.6.2")
 	asWindows(t)
 	rel := &fakeRelease{latest: "0.6.3"}
 	rel.start(t)
-	if code, out, _ := runSet(t, home, config.UpgradeOff); code != 0 || !strings.Contains(out, "Auto-upgrade is off") {
-		t.Errorf("off: code %d, %q", code, out)
-	}
 	os.WriteFile(filepath.Join(home, config.FileName), []byte(`{"autoUpgrade": true}`), 0o644)
 	var st bytes.Buffer
 	autoupgradeStatus(&st, home)
-	if !strings.Contains(st.String(), "auto-upgrade: off (not available on Windows yet") || !strings.Contains(st.String(), "latest:       0.6.3") {
+	if !strings.Contains(st.String(), "auto-upgrade: on (autoUpgrade in config.json)") || !strings.Contains(st.String(), "latest:       0.6.3") {
 		t.Errorf("status:\n%s", st.String())
 	}
 }
 
-func TestUpgradeCheckOnWindowsSaysNothingOfAutoUpgrade(t *testing.T) {
+func TestUpgradeCheckOnWindowsReportsAutoUpgrade(t *testing.T) {
 	home := quietEnv(t)
 	os.WriteFile(filepath.Join(home, config.FileName), []byte(`{"autoUpgrade": "patch"}`), 0o644)
 	installed(t, "0.6.2")
+	t.Setenv("MERLIN_HOME", home)
 	asWindows(t)
 	rel := &fakeRelease{latest: "0.6.3"}
 	rel.start(t)
@@ -529,10 +542,10 @@ func TestUpgradeCheckOnWindowsSaysNothingOfAutoUpgrade(t *testing.T) {
 	if err := upgrade(&out, true, false, ""); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(out.String(), "auto-upgrade") || !strings.Contains(out.String(), "0.6.3 is available") {
+	if !strings.Contains(out.String(), "auto-upgrade is set to patch releases of 0.6") || !strings.Contains(out.String(), "0.6.3 is available") {
 		t.Errorf("output: %s", out.String())
 	}
-	if msg := undoWarning(home, "0.6.1"); msg != "" {
+	if msg := undoWarning(home, "0.6.2"); !strings.Contains(msg, "merlin serve will replace it with") {
 		t.Errorf("undoWarning = %q", msg)
 	}
 }
@@ -565,72 +578,59 @@ func versionedBinary(t *testing.T) string {
 	return versionedPath
 }
 
-// The real merlin serve on Windows, with auto-upgrade turned on and a newer release waiting:
-// it reports the release, downloads nothing, and does not restart.
-func TestServeProcessOnWindowsDoesNotUpgrade(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("runs the real serve on Windows only; the logic is covered by TestServeOnWindowsNeverUpgradesOrRestarts")
-	}
-	bin := versionedBinary(t)
-	home := t.TempDir()
-	rel := &fakeRelease{latest: "9.9.9"}
-	rel.start(t)
-	cfg := t.TempDir()
-	port := freePort(t)
-	cmd := exec.Command(bin, "serve", "--port", fmt.Sprint(port), "--no-hooks")
-	cmd.Env = isolatedEnv(t, "MERLIN_HOME="+home, "CLAUDE_CONFIG_DIR="+cfg, "MERLIN_AUTO_UPGRADE=1", "MERLIN_RELEASES_URL="+releasesURL)
-	prepareStoppable(cmd)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err := cmd.Start(); err != nil {
+// The real merlin serve as the child of a supervisor, started with the marker an upgrade leaves,
+// and failing to start (its port is taken): it puts the previous binary back, over its own
+// running file, and on Windows exits with the code that makes the supervisor start that one.
+func TestServeProcessRollsBackAfterAFailedStart(t *testing.T) {
+	src := versionedBinary(t)
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "merlin"+exeSuffix())
+	b, err := os.ReadFile(src)
+	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
-
-	// The stream tells the UI what to do instead of offering a button.
-	var update string
-	deadline := time.Now().Add(20 * time.Second)
-	for update == "" && time.Now().Before(deadline) {
-		resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/events", port))
-		if err != nil {
-			time.Sleep(50 * time.Millisecond)
-			continue
+	if err := os.WriteFile(bin, b, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFake(t, filepath.Join(dir, prevName), "0.0.9 exit=0")
+	home := t.TempDir()
+	cfg := t.TempDir()
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	fakeLog := filepath.Join(t.TempDir(), "children.log")
+	cmd := exec.Command(bin, "serve", "--port", fmt.Sprint(taken.Addr().(*net.TCPAddr).Port), "--no-hooks")
+	cmd.Env = isolatedEnv(t, "MERLIN_HOME="+home, "CLAUDE_CONFIG_DIR="+cfg, "MERLIN_AUTO_UPGRADE=0",
+		upgradedFromEnv+"=0.0.9", supervisedEnv+"=1", "FAKE_LOG="+fakeLog)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	err = cmd.Run()
+	code := 0
+	if ee, ok := err.(*exec.ExitError); ok {
+		code = ee.ExitCode()
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	// Windows: the supervisor is to start the restored binary, so this process exits with the
+	// code that says so. Elsewhere it execs it, and the fake serves and ends.
+	want := 0
+	if runtime.GOOS == "windows" {
+		want = exitRestartPlain
+	}
+	if code != want {
+		t.Errorf("exit code %d, want %d\n%s", code, want, stderr.String())
+	}
+	if got := reports(t, bin); got != "merlin 0.0.9" {
+		t.Errorf("the installed binary says %q\n%s", got, stderr.String())
+	}
+	if bad := loadBad(home); len(bad) != 1 || bad[0] != "0.1.0" {
+		t.Errorf("upgrade.json lists %v", bad)
+	}
+	if runtime.GOOS != "windows" {
+		if got := launches(t, fakeLog); len(got) != 1 || !strings.Contains(got[0], "from= ") {
+			t.Errorf("the restored binary ran as %v", got)
 		}
-		sc := bufio.NewScanner(resp.Body)
-		go func() { time.Sleep(3 * time.Second); resp.Body.Close() }()
-		next := false
-		for sc.Scan() {
-			line := sc.Text()
-			if next && strings.HasPrefix(line, "data:") {
-				update = line
-				break
-			}
-			next = line == "event: update"
-		}
-		resp.Body.Close()
-	}
-	if !strings.Contains(update, `"version":"9.9.9"`) || !strings.Contains(update, `"state":"manual"`) {
-		t.Fatalf("update event = %q\n%s", update, stderr.String())
-	}
-	b, _ := os.ReadFile(filepath.Join(home, "merlin.log"))
-	if !strings.Contains(string(b), "not available on Windows yet") {
-		t.Errorf("no word in the log:\n%s", b)
-	}
-	if rel.downloads != 0 {
-		t.Errorf("downloaded %d times", rel.downloads)
-	}
-	if p := prevFiles(bin); len(p) != 0 {
-		t.Errorf("the binary was swapped: %v", p)
-	}
-	// A POST to the install route finds none.
-	resp, err := http.Post(fmt.Sprintf("http://127.0.0.1:%d/api/upgrade", port), "application/json", strings.NewReader(`{"version":"9.9.9"}`))
-	if err == nil {
-		resp.Body.Close()
-		if resp.StatusCode < 400 {
-			t.Errorf("POST /api/upgrade = %d", resp.StatusCode)
-		}
-	}
-	if code := (&serveProc{cmd: cmd, stderr: &stderr, port: port}).terminate(t); code != 0 {
-		t.Errorf("exit code %d\n%s", code, stderr.String())
 	}
 }
